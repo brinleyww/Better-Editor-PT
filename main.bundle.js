@@ -31849,6 +31849,7 @@
               trackData: a,
               buttonContainer: c,
             });
+            self.__beTrackRow?.(c, e, n);
           }),
           (Q = function (e) {
             (($ = e),

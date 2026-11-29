@@ -1,5 +1,12 @@
 [
     {
+        "id": 21,
+        "version": "35.7",
+        "changes": [
+            "In Not So Weekly Shorts the editor's Load menu is a list like My Tracks: one row per track with its author, mode and when it was added"
+        ]
+    },
+    {
         "id": 20,
         "version": "35.6",
         "changes": [

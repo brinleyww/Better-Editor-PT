@@ -435,6 +435,7 @@
         for (const it of Array.isArray(items) ? items : []) {
             if (!it || typeof it.key !== "string" || !it.key || typeof it.hash !== "string") continue;
             const have = raw.get(it.key);
+            rowInfo.set(it.key, { added: Number(it.added) || 0, mode: typeof it.mode === "string" ? it.mode.slice(0, 40) : "" });
             if (typeof it.code === "string") raw.set(it.key, { hash: it.hash, code: it.code, saveTime: Number(it.saveTime) || 0 });
             else if (have?.hash !== it.hash) {
                 need.push(it.key);
@@ -449,6 +450,7 @@
             else {
                 raw.delete(key);
                 parsed.delete(key);
+                rowInfo.delete(key);
             }
         }
         const first = !library;
@@ -654,6 +656,111 @@
         });
     };
 
+    // Inside NSWS the Load list is drawn like NSWS's My Tracks: a centred panel with one row per track (the bundle calls
+    // __beTrackRow for each row it builds). rowInfo: My Tracks id -> {added, mode} for the row's second line.
+    const rowInfo = new Map();
+    let rowsOn = false;
+    const S = "html.nsws-rows .track-selection-ui";
+    const ROW_CSS = `
+${S}{align-items:center;background:rgba(0,0,0,.55);}
+${S}>.safe-area-left,${S}>.safe-area-right{display:none;}
+${S}>.bar,${S}>.category-container,${S} .tracks-container{width:min(1000px,100%);box-sizing:border-box;}
+${S}>.bar{align-items:center;gap:10px;padding:10px 14px;background:#28346a;}
+${S}>.bar>.button{margin:0;padding:7px 16px;font-size:18px;white-space:nowrap;}
+${S}>.bar>.button>img.button-icon{width:20px;height:20px;margin:-4px 6px -4px 0;}
+${S}>.bar>.search-bar-container{min-width:0;}
+${S}>.bar>.search-bar-container>input{min-width:0;margin:0;padding:7px 10px;font-size:17px;font-weight:normal;text-indent:0;background:#192042;clip-path:polygon(0 0,100% 0,calc(100% - 6px) 100%,0 100%);}
+${S}>.bar>.search-bar-container>input:focus{box-shadow:inset 0 -2px 0 #7272c2;}
+${S}>.bar>.search-bar-container>img{display:none;}
+${S} .category-container{flex:none;gap:2px;padding:0 14px;background:#28346a;border-bottom:1px solid rgba(255,255,255,.2);overflow-x:auto;}
+${S} .category-container>button{flex-grow:0;margin:0;padding:10px 16px 8px;background:none;border-bottom:3px solid transparent;clip-path:none;color:rgba(255,255,255,.6);font-size:20px;font-weight:normal;text-shadow:none;white-space:nowrap;}
+${S} .category-container>button::before,${S} .category-container>button::after,${S} .category-container>button>.cover{display:none;}
+${S} .category-container>button:hover{color:#fff;}
+${S} .category-container>button.selected{color:#fff;border-bottom-color:#7272c2;}
+${S} .tracks-container{padding:0;background:#212b58;-webkit-backdrop-filter:none;backdrop-filter:none;}
+${S} .tracks-container>.empty{margin:0;padding:40px 24px;}
+${S} .tracks-container>.empty>.title{font-size:26px;}
+${S} .tracks-container>.empty>.description{max-width:560px;margin:10px auto 0;font-size:17px;line-height:1.4;opacity:.7;}
+${S} .group-title{margin:16px 14px 0;padding-bottom:4px;font-size:15px;color:rgba(255,255,255,.55);border-bottom:1px solid rgba(255,255,255,.55);border-image:none;}
+${S} .group-title>img{width:14px;height:14px;margin:0 6px 0 0;vertical-align:baseline;opacity:.55;}
+${S} .tracks-container .track{display:flex;align-items:center;gap:6px;padding-right:14px;border-bottom:1px solid rgba(255,255,255,.08);}
+${S} .tracks-container .track:hover{background:rgba(255,255,255,.05);}
+${S} .tracks-container .track>.button{display:flex;align-items:center;gap:12px;flex:1;min-width:0;margin:0;padding:8px 6px 8px 14px;background:none;clip-path:none;text-align:left;font-size:20px;}
+${S} .tracks-container .track>.button::after{display:none;}
+${S} .nl-thumb{display:flex;align-items:center;justify-content:center;flex:none;width:64px;height:64px;background:#192042;overflow:hidden;}
+${S} .nl-thumb>canvas,${S} .nl-thumb>img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;pointer-events:none;}
+${S} .nl-thumb>img[src$=".svg"]{width:60%;height:60%;opacity:.45;image-rendering:auto;}
+${S} .nl-info{flex:1;min-width:0;}
+${S} .track-title{padding:0;background:none;font-size:20px;}
+${S} .track-title>p{width:auto;padding:0 3px 0 0;}
+${S} .nl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:5px;font-size:14px;color:rgba(255,255,255,.6);}
+${S} .nl-chip{padding:2px 8px;font-size:13px;color:#fff;background:#192042;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%);white-space:nowrap;}
+${S} .nl-chip.mode{box-shadow:inset 0 -2px 0 #8f8ff0;}
+${S} .nl-chip.be{color:#cfd3ff;}
+${S} .nl-load,${S} .tracks-container .track>.delete-button{flex:none;padding:6px 12px;background:#112052;border-radius:0;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);font-size:16px;line-height:1;white-space:nowrap;}
+${S} .nl-load>img{width:20px;height:20px;margin:-4px 6px -4px 0;vertical-align:middle;}
+${S} .tracks-container .track>.button:hover .nl-load,${S} .tracks-container .track>.delete-button:hover{background:#334b77;box-shadow:inset 0 -2px 0 #fff;}
+${S} .tracks-container .track>.delete-button{position:static;margin:0;}
+${S} .tracks-container .track>.delete-button>img{width:20px;height:20px;padding:0;vertical-align:middle;}
+@media (max-width:720px){
+${S} .nl-thumb{width:44px;height:44px;}
+${S} .nl-load{display:none;}
+}
+`;
+
+    function rowStyle() {
+        if (rowsOn) return;
+        rowsOn = true;
+        const st = document.createElement("style");
+        st.textContent = ROW_CSS;
+        document.head.appendChild(st);
+        document.documentElement.classList.add("nsws-rows");
+    }
+
+    function when(ms) {
+        const days = Math.floor((Date.now() - ms) / 86400000);
+        if (days <= 0) return "today";
+        if (days === 1) return "yesterday";
+        if (days < 30) return days + " days ago";
+        return new Date(ms).toLocaleDateString();
+    }
+
+    self.__beTrackRow = (row, category, meta) => {
+        const btn = rowsOn ? row.querySelector(":scope > .button") : null;
+        if (!btn) return;
+        const el = (tag, cls, text) => {
+            const n = document.createElement(tag);
+            if (cls) n.className = cls;
+            if (text != null) n.textContent = text;
+            return n;
+        };
+        const thumb = el("div", "nl-thumb");
+        const pic = btn.querySelector(":scope > canvas, :scope > img:not(.environment)");
+        if (pic) thumb.appendChild(pic);
+        const box = el("div", "nl-info");
+        const title = btn.querySelector(".track-title");
+        if (title) box.appendChild(title);
+        const line = el("div", "nl-meta");
+        line.appendChild(el("span", null, meta?.author ? "by " + meta.author : "no author"));
+        const env = /images\/(summer|winter|desert)/.exec(btn.querySelector("img.environment")?.getAttribute("src") || "");
+        if (env) line.appendChild(el("span", null, env[1][0].toUpperCase() + env[1].slice(1)));
+        const key = (library && meta && keyOf.get(meta)) || null;
+        const code = key ? (unsent.get(key)?.code ?? raw.get(key)?.code) : null;
+        if (typeof code === "string" && code.startsWith("PolyTrackBE")) line.appendChild(el("span", "nl-chip be", "Better Editor"));
+        const more = key ? rowInfo.get(key) : null;
+        if (more?.mode) line.appendChild(el("span", "nl-chip mode", more.mode));
+        if (more?.added) line.appendChild(el("span", null, "added " + when(more.added)));
+        const record = btn.querySelector(".record")?.textContent || "";
+        if (/\d/.test(record)) line.appendChild(el("span", null, record));
+        box.appendChild(line);
+        const load = el("span", "nl-load");
+        const icon = el("img");
+        icon.src = "images/load.svg";
+        icon.alt = "";
+        load.append(icon, "Load");
+        btn.replaceChildren(thumb, box, load);
+    };
+
     window.addEventListener("message", (e) => {
         const msg = e.data;
         if (e.source !== window.parent || !msg || msg.nsws !== "be" || !ORIGIN.test(e.origin)) return;
@@ -671,6 +778,7 @@
         if (msg.type === "hello") {
             if (msg.assets === 1) assetsParent = true;
             if (lastSig === null) lastSig = signature();
+            rowStyle();
             post({ type: "ready", version: 10, reqId: msg.reqId, loaded: !!self.__beTrackStore && !!self.__beStartEditor, editing: !!self.__beEditorOpen, store: storeId() });
             sendBlocks(true);
         } else if (msg.type === "library") {

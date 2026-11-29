@@ -111,6 +111,8 @@ apply('main.bundle.js', [
   // imported code as a new track, never over the one open in the editor.
   ['track store: changed', '(self.__beTrackData = Ml.A),', '(self.__beTrackData = Ml.A),\n            (self.__beTracksChanged = () => (0, R.gn)(this, Bd, "m", Jd).call(this)),'],
   ['track list: delete this track', '? (0, i.gn)(this, S, "f").deleteCustomTrack(t.name)\n', '? (0, i.gn)(this, S, "f").deleteCustomTrack(t.name, t)\n'],
+  // Not So Weekly Shorts draws the editor's Load list as rows like its My Tracks (nsws_bridge.js).
+  ['track list: row hook', '              buttonContainer: c,\n            });\n          }),\n          (Q = function (e) {', '              buttonContainer: c,\n            });\n            self.__beTrackRow?.(c, e, n);\n          }),\n          (Q = function (e) {'],
   ['track list: delete this track after asking', '((0, i.gn)(this, S, "f").deleteCustomTrack(t.name), this.show());', '((0, i.gn)(this, S, "f").deleteCustomTrack(t.name, t), this.show());'],
   ['track info: delete this track', '(p.deleteCustomTrack(l.name), g());', '(p.deleteCustomTrack(l.name, l), g());'],
   ['import saves a new track (overwrite)', '(s.saveCustomTrack(e, a)\n                                      ? i.push({', '(s.saveCustomTrack(e, a, "import")\n                                      ? i.push({'],
