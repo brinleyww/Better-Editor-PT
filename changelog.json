@@ -1,5 +1,12 @@
 [
     {
+        "id": 20,
+        "version": "35.6",
+        "changes": [
+            "Test runs and their driving line clear when you load another track in the editor"
+        ]
+    },
+    {
         "id": 19,
         "version": "35.5",
         "changes": [

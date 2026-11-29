@@ -438,6 +438,14 @@ self.TM.tools = (() => {
       ed = null;
       testing = false;
     },
+    // Another track was loaded into the open editor: the runs belong to the one before.
+    loaded() {
+      runs = [];
+      picked = null;
+      current = null;
+      drawLine();
+      refresh();
+    },
     // trackMesh: the editor's track, for its checkpoint count.
     testStart(trackMesh) {
       autosave();

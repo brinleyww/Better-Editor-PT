@@ -3214,6 +3214,7 @@
                           ((0, i.gn)(this, fe, "f").disabled = !0),
                           (0, i.gn)(this, Kt, "m", In).call(this, t),
                           self.__beOpened?.(t),
+                          self.TM.tools.loaded(),
                           (self.__beOwnName = (() => {
                             try {
                               const c = null != t?.name ? (0, i.gn)(this, $t, "f").loadCustomTrack(t.name) : null;
