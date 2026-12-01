@@ -1,5 +1,13 @@
 [
     {
+        "id": 30,
+        "version": "35.16",
+        "changes": [
+            "The editor in Not So Weekly Shorts gets its blocks from the game instead of downloading them again",
+            "On a slow connection the editor in Not So Weekly Shorts waits for its blocks instead of opening without them"
+        ]
+    },
+    {
         "id": 29,
         "version": "35.15",
         "changes": [

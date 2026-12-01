@@ -612,8 +612,9 @@
             if (!track) return { ok: false, error: "The editor has no saved track called \"" + name + "\"." };
         }
         if (!self.__beEditorOpen || (fresh && !track)) {
-            // Starting the editor while the game is still loading gets undone when loading finishes.
-            await wait(() => !document.querySelector(".loading-screen"), 60000);
+            // Starting the editor while the game is still loading gets undone when loading finishes, so on a slow line (the
+            // block file still on its way after a minute) NSWS hears "still loading" and asks again.
+            if (!(await wait(() => !document.querySelector(".loading-screen"), 60000))) return { ok: false, error: "The editor is still loading. Try again in a moment." };
             await new Promise((r) => setTimeout(r, 500));
             self.__beStartEditor();
             if (!(await wait(() => self.__beEditorOpen, 20000))) return { ok: false, error: "The editor didn't open." };

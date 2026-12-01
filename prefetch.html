@@ -1,0 +1,82 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Better Editor prefetch</title>
+<script>
+// Not So Weekly Shorts opens this in a hidden frame while its menus are idle, so the editor's own files are already in
+// this frame's copy of the browser cache (the editor's frame uses the same copy) when the player opens the editor. The
+// block file isn't fetched here: the page downloads that one itself and hands it to the editor (tm_runtime.js fromParent).
+// The page says go or stop ({nsws: 'be-prefetch', go}); files come one at a time at low priority, and a stop takes
+// effect after the file on its way. When all are in it says done.
+(() => {
+  if (parent === self) return;
+  const PARENT = /^(https:\/\/(brinleyww|notweeklyshorts)\.github\.io|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+  // Loaded by main.bundle.js, so index.html doesn't name them (same list as refresh.html).
+  const CHUNKS = [112, 168, 186, 321, 535, 546, 57, 604, 615, 657, 789];
+  let origin = null;
+  let go = false;
+  let wake = null;
+  let started = false;
+  const post = (m) => {
+    try {
+      parent.postMessage(Object.assign({ nsws: 'be-prefetch' }, m), origin);
+    } catch {}
+  };
+  addEventListener('message', (e) => {
+    if (e.source !== parent || !PARENT.test(e.origin) || e.data?.nsws !== 'be-prefetch') return;
+    origin = e.origin;
+    go = !!e.data.go;
+    if (go && wake) wake();
+    if (!started) {
+      started = true;
+      run().catch((err) => post({ done: true, error: String(err?.message || err) }));
+    }
+  });
+  const ready = () => (go ? null : new Promise((r) => (wake = r)));
+  const get = async (file, text) => {
+    await ready();
+    try {
+      const r = await fetch(file, { priority: 'low' });
+      if (!r.ok) return '';
+      if (text) return await r.text();
+      await r.arrayBuffer();
+    } catch {}
+    return '';
+  };
+
+  async function run() {
+    post({ started: true });
+    const html = await get('index.html', true);
+    const scripts = [...html.matchAll(/<script[^>]* src="([^"]+)"/g)].map((m) => m[1]);
+    const files = [];
+    const add = (f) => f && !files.includes(f) && !/tm_blocks\.bin$/.test(f) && files.push(f);
+    // main.bundle.js first: the images, sounds and models the editor loads are read out of it.
+    const main = await get('main.bundle.js', true);
+    for (const s of scripts) add(s);
+    for (const n of CHUNKS) add(n + '.bundle.js');
+    add('simulation_worker.bundle.js');
+    add('polytrack_physics.wasm');
+    add('lib/polytrack_physics.js');
+    add('lib/draco/draco_wasm_wrapper.js');
+    add('lib/draco/draco_decoder.wasm');
+    const ogg = (() => {
+      try {
+        return new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '';
+      } catch {
+        return true;
+      }
+    })();
+    const assets = [...main.matchAll(/"((?:images|audio|models)\/[\w./-]+\.(?:svg|png|jpg|glb|ogg|mp3))"/g)].map((m) => m[1]);
+    for (const f of assets) if (f.startsWith('models/')) add(f);
+    for (const f of assets) if (f.startsWith('audio/') && f.endsWith(ogg ? '.ogg' : '.mp3')) add(f);
+    for (const f of assets) if (f.startsWith('images/')) add(f);
+    const total = files.length + 1;
+    let got = 1;
+    for (const f of files) {
+      if (f === 'main.bundle.js') continue;
+      await get(f);
+      post({ got: ++got, total });
+    }
+    post({ done: true, got: total, total });
+  }
+})();
+</script>

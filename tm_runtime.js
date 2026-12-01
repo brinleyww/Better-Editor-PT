@@ -83,14 +83,51 @@ self.TM = (() => {
   // The page's way in for a file it put together itself: a buffer the size of the whole file holding the bytes of the
   // parts listed (rangesOf). Called again with the same buffer after more parts were written into it.
   const useBlocks = (buffer, parts) => accept(buffer, parts);
+  // Not So Weekly Shorts (its frame's address has blk=1) keeps its own copy of the file, downloaded while its menus are
+  // idle, so the frame asks the page first. The page answers blocks-wait while it is still downloading, then the file, or
+  // nothing (the frame downloads it as before). No answer at all in 5 s: an older page, so the frame downloads it.
+  const PARENT = /^(https:\/\/(brinleyww|notweeklyshorts)\.github\.io|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+  const fromParent = () => {
+    if (!isPage || self.parent === self || !/[?&]blk=1(&|$)/.test(location.search) || !D.hash) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const id = Math.random().toString(36).slice(2);
+      let timer = 0;
+      const done = (buffer) => {
+        clearTimeout(timer);
+        removeEventListener('message', on);
+        resolve(buffer);
+      };
+      const wait = (ms) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => done(null), ms);
+      };
+      const on = (e) => {
+        const m = e.data;
+        if (e.source !== self.parent || !PARENT.test(e.origin) || m?.nsws !== 'be' || m.id !== id) return;
+        if (m.type === 'blocks-wait') wait(60000);
+        else if (m.type === 'blocks') done(m.buffer instanceof ArrayBuffer && m.buffer.byteLength == D.binBytes ? m.buffer : null);
+      };
+      addEventListener('message', on);
+      wait(5000);
+      try {
+        self.parent.postMessage({ nsws: 'be', type: 'blocks-want', id, hash: D.hash, bytes: D.binBytes }, '*');
+      } catch {
+        done(null);
+      }
+    });
+  };
   let loading = null;
   const load = () => {
     if (bin && !have) return Promise.resolve();
-    return (loading ??= fetch(binUrl())
-      .then((r) => {
-        if (!r.ok) throw new Error('Failed to load ' + binUrl() + ': ' + r.status);
-        return r.arrayBuffer();
-      })
+    return (loading ??= fromParent()
+      .then(
+        (buffer) =>
+          buffer ??
+          fetch(binUrl()).then((r) => {
+            if (!r.ok) throw new Error('Failed to load ' + binUrl() + ': ' + r.status);
+            return r.arrayBuffer();
+          }),
+      )
       .then(accept)
       .catch((e) => {
         loading = null;
