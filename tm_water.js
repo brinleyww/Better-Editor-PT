@@ -102,8 +102,16 @@ self.TM.water = (() => {
   const seamKey = (o) => o.id + ':' + o.geometry.id + ':' + (o.isInstancedMesh ? o.count + ':' + o.instanceMatrix.version : 1) + ':' + o.matrixWorld.elements.join(',');
 
   // World boxes of everything drawn, three texels each: (minX, minZ, maxX, maxZ), (bottom, surface, 0, 0) and the
-  // block's origin, so a fragment can tell which block it is from. The two spare numbers after the surface are the
-  // box's sideStates and whether it is simple (boxesOf). seamTexture adds the cells and their lists.
+  // block's origin and how it is turned (turnKey), so a fragment can tell which block it is from. Origin alone is not
+  // enough: the same block placed twice in one spot, turned differently, has its surface cut into triangles the other
+  // way, so the two came out a hair apart in depth and fought in thin lines. Told apart, the second is not drawn.
+  // The two spare numbers after the surface are the box's sideStates and whether it is simple (boxesOf). seamTexture adds the cells and their lists.
+  // One number for the way a block's x axis points on the ground; the shaders work out the same (vBeTurn).
+  function turnKey(x, z) {
+    const l = Math.hypot(x, z);
+    return l > 1e-4 ? (2 * x + z) / l : 0;
+  }
+
   function buildSeams(s) {
     const data = [],
       W = new Float32Array(16);
@@ -125,7 +133,7 @@ self.TM.water = (() => {
             az = W[2] * x0 + W[10] * z0 + W[14],
             bx = W[0] * x1 + W[8] * z1 + W[12],
             bz = W[2] * x1 + W[10] * z1 + W[14];
-          data.push(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), bot + W[13], top + W[13], 0, local.simple ? 1 : 0, W[12], W[13], W[14], 0);
+          data.push(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), bot + W[13], top + W[13], 0, local.simple ? 1 : 0, W[12], W[13], W[14], turnKey(W[0], W[2]));
         }
       }
     }
@@ -206,7 +214,7 @@ self.TM.water = (() => {
       HI = [2, 5, 3],
       seen = new Int32Array(n),
       near = [];
-    const sameBlock = (i, j) => Math.hypot(out[i + 8] - out[j + 8], out[i + 9] - out[j + 9], out[i + 10] - out[j + 10]) < 0.01;
+    const sameBlock = (i, j) => Math.hypot(out[i + 8] - out[j + 8], out[i + 9] - out[j + 9], out[i + 10] - out[j + 10]) < 0.01 && Math.abs(out[i + 11] - out[j + 11]) < 0.01;
     for (let b = 0; b < n; b++) {
       const B = b * 12;
       if (!out[B + 7]) continue;
@@ -221,7 +229,8 @@ self.TM.water = (() => {
             near.push(q * 12);
           }
         }
-      // The shader takes a block's first box as its own, so two of one block (the same block placed twice) must be the
+      // The shader takes a block's first box as its own, so two of one block (the same block placed twice, turned the
+      // same way) must be the
       // same box, and share the first one's answers.
       let first = B,
         alike = true;
@@ -375,15 +384,15 @@ self.TM.water = (() => {
     }
     // Overlapping blocks: where two blocks' water has a face in the same plane (a surface at the same level, a side or a
     // bottom flush with another's), only the block listed first draws it, so overlapping water is no darker than one.
-    // The fragment's own box is the first one of its block (same origin) that holds it.
+    // The fragment's own box is the first one of its block (same origin, turned the same way) that holds it.
     {
       const float t = 0.02;
       int beOwn = -1;
       for (int i = 0; i < beNear; i++) {
         int b = int(beTexel(beFirst + i).x);
         vec4 r = beTexel(b), h = beTexel(b + 1);
-        vec3 o = beTexel(b + 2).xyz;
-        if (distance(o, vBeOrigin) < 0.01 && vBeWorld.y > h.x - t && vBeWorld.y < h.y + t &&
+        vec4 o = beTexel(b + 2);
+        if (distance(o.xyz, vBeOrigin) < 0.01 && abs(o.w - vBeTurn) < 0.01 && vBeWorld.y > h.x - t && vBeWorld.y < h.y + t &&
             all(greaterThan(vBeWorld.xz, r.xy - t)) && all(lessThan(vBeWorld.xz, r.zw + t))) {
           beOwn = i;
           break;
@@ -393,8 +402,8 @@ self.TM.water = (() => {
       for (int i = 0; i < beOwn; i++) {
         int b = int(beTexel(beFirst + i).x);
         vec4 r = beTexel(b), h = beTexel(b + 1);
-        vec3 o = beTexel(b + 2).xyz;
-        if (distance(o, vBeOrigin) < 0.01) continue;
+        vec4 o = beTexel(b + 2);
+        if (distance(o.xyz, vBeOrigin) < 0.01 && abs(o.w - vBeTurn) < 0.01) continue;
         // The margin is only across the face: along it the other block must cover the point (a hair inside its edge), or a
         // sliver the other block never draws would be dropped there.
         vec3 m = beAx.y >= beAx.x && beAx.y >= beAx.z ? vec3(-0.002, t, -0.002) : beAx.x >= beAx.z ? vec3(t, -0.002, -0.002) : vec3(-0.002, -0.002, t);
@@ -424,7 +433,8 @@ self.TM.water = (() => {
         const float beT = 0.02;
         for (int i = 0; i < beMany; i++) {
           int b = int(beTexel(beFrom + i).x);
-          if (distance(beTexel(b + 2).xyz, vBeOrigin) >= 0.01) continue;
+          vec4 beBo = beTexel(b + 2);
+          if (distance(beBo.xyz, vBeOrigin) >= 0.01 || abs(beBo.w - vBeTurn) >= 0.01) continue;
           vec4 r = beTexel(b), h = beTexel(b + 1);
           if (vBeWorld.y <= h.x - beT || vBeWorld.y >= h.y + beT || any(lessThanEqual(vBeWorld.xz, r.xy - beT)) || any(greaterThanEqual(vBeWorld.xz, r.zw + beT))) continue;
           float at = beAxis == 0 ? vBeWorld.x : beAxis == 1 ? vBeWorld.y : vBeWorld.z;
@@ -453,7 +463,7 @@ self.TM.water = (() => {
       sh.uniforms.beSeamCount = seamCount;
       sh.uniforms.beGrid = seamGrid;
       sh.uniforms.beSize = seamSize;
-      sh.vertexShader = 'uniform highp sampler2D beSeams;\nuniform highp int beSeamCount;\nuniform highp vec4 beGrid, beSize;\nvarying vec3 vBeWorld;\nvarying vec3 vBeOrigin;\nvarying float vBeSide;\n' + SEAM_FETCH + sh.vertexShader.replace(
+      sh.vertexShader = 'uniform highp sampler2D beSeams;\nuniform highp int beSeamCount;\nuniform highp vec4 beGrid, beSize;\nvarying vec3 vBeWorld;\nvarying vec3 vBeOrigin;\nvarying float vBeSide;\nvarying float vBeTurn;\n' + SEAM_FETCH + sh.vertexShader.replace(
         '#include <project_vertex>',
         `#include <project_vertex>
         vec4 beW = vec4(transformed, 1.0), beO = vec4(0.0, 0.0, 0.0, 1.0);
@@ -463,9 +473,15 @@ self.TM.water = (() => {
         #endif
         vBeWorld = (modelMatrix * beW).xyz;
         vBeOrigin = (modelMatrix * beO).xyz;
+        vec4 beX = vec4(1.0, 0.0, 0.0, 0.0);
+        #ifdef USE_INSTANCING
+          beX = instanceMatrix * beX;
+        #endif
+        vec2 beXz = (modelMatrix * beX).xz;
+        vBeTurn = length(beXz) > 1e-4 ? dot(normalize(beXz), vec2(2.0, 1.0)) : 0.0;
         ${SIDE}`,
       );
-      sh.fragmentShader = 'uniform float beTime;\nuniform highp sampler2D beSeams;\nuniform highp int beSeamCount;\nuniform highp vec4 beGrid, beSize;\nvarying vec3 vBeWorld;\nvarying vec3 vBeOrigin;\nvarying float vBeSide;\n' + SEAM_FETCH + WAVES + sh.fragmentShader.replace(
+      sh.fragmentShader = 'uniform float beTime;\nuniform highp sampler2D beSeams;\nuniform highp int beSeamCount;\nuniform highp vec4 beGrid, beSize;\nvarying vec3 vBeWorld;\nvarying vec3 vBeOrigin;\nvarying float vBeSide;\nvarying float vBeTurn;\n' + SEAM_FETCH + WAVES + sh.fragmentShader.replace(
         '#include <normal_fragment_begin>',
         `${SEAM}
         #include <normal_fragment_begin>
