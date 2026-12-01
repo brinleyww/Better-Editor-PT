@@ -1,5 +1,12 @@
 [
     {
+        "id": 23,
+        "version": "35.9",
+        "changes": [
+            "Water is no longer burnt out to white with streaks on high shadow settings: it was lit by the sun once per shadow level"
+        ]
+    },
+    {
         "id": 22,
         "version": "35.8",
         "changes": [

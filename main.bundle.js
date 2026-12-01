@@ -59791,6 +59791,8 @@
           e.addMaterial(a);
           const tuftMaterial = self.TM.tufts ? self.TM.tufts.material(new M.G_z({ vertexColors: !0 })) : null;
           null != tuftMaterial && e.addMaterial(tuftMaterial);
+          // Lit water joins the track's shadow setup too (tm_water.js lit).
+          self.TM.water && (self.TM.water.onLit = (m) => { m.__beLit !== e && ((m.__beLit = e), e.addMaterial(m)); });
           const s = async (e) => {
               if ((n.addResource(), (0, R.gn)(this, Zd, "f").has(e.id)))
                 throw new Error("Track part types have same Id");

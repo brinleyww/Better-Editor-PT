@@ -497,6 +497,18 @@ self.TM.water = (() => {
     lowLocal = new WeakMap(); // geometry -> its box, colours, sides and triangles in the part frame
   const LOW_SIDES = [[-1, 0], [1, 0], [0, -1], [0, 1]]; // -x, +x, -z, +z
 
+  // The game's shadow cascades are one sun light each, and a lit material takes only its own cascade's once the page
+  // has set it up for them (the renderer's addMaterial). Left out, water took the sun once per cascade: five times over
+  // on the highest shadow setting, which burnt it out to white. The page sets TM.water.onLit and does that.
+  function lit(m) {
+    try {
+      self.TM.water?.onLit?.(m);
+    } catch (e) {
+      console.warn('Water lighting setup failed:', e);
+    }
+    return m;
+  }
+
   function makeLowPlain(three) {
     return new three._4j({ vertexColors: true, transparent: true, opacity: 0.58, roughness: 0.06, metalness: 0.1, side: 2, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   }
@@ -665,7 +677,7 @@ self.TM.water = (() => {
     g.setAttribute('normal', new T.THS(new Float32Array(nor), 3));
     g.setAttribute('color', new T.THS(new Float32Array(col), 3));
     g.computeBoundingSphere();
-    const mesh = new T.eaF(g, (lowPlain ??= makeLowPlain(T)));
+    const mesh = new T.eaF(g, lit((lowPlain ??= makeLowPlain(T))));
     mesh.raycast = () => {};
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
@@ -1295,14 +1307,14 @@ self.TM.water = (() => {
       if (self.TM.renderArrays?.seeThrough == 'finish') return (finishMat ??= makeFinish(three));
       if (self.TM.waterLow?.()) {
         three3 = three;
-        return self.TM.renderArrays.waterBox ? (lowGone ??= makeLowGone(three)) : (lowPlain ??= makeLowPlain(three));
+        return self.TM.renderArrays.waterBox ? (lowGone ??= makeLowGone(three)) : lit((lowPlain ??= makeLowPlain(three)));
       }
       if (!material) material = makeMaterial(three);
       if (!ticking && typeof requestAnimationFrame == 'function') {
         ticking = true;
         requestAnimationFrame(tick);
       }
-      return material;
+      return lit(material);
     },
     // A new car on a track: remember where its water is.
     track(car, trackData) {

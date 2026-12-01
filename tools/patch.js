@@ -211,7 +211,7 @@ apply('main.bundle.js', [
   [
     'grass tuft material',
     'const a = new M.G_z({ vertexColors: !0 });\n          e.addMaterial(a);',
-    'const a = new M.G_z({ vertexColors: !0 });\n          e.addMaterial(a);\n          const tuftMaterial = self.TM.tufts ? self.TM.tufts.material(new M.G_z({ vertexColors: !0 })) : null;\n          null != tuftMaterial && e.addMaterial(tuftMaterial);',
+    'const a = new M.G_z({ vertexColors: !0 });\n          e.addMaterial(a);\n          const tuftMaterial = self.TM.tufts ? self.TM.tufts.material(new M.G_z({ vertexColors: !0 })) : null;\n          null != tuftMaterial && e.addMaterial(tuftMaterial);\n          // Lit water joins the track\'s shadow setup too (tm_water.js lit).\n          self.TM.water && (self.TM.water.onLit = (m) => { m.__beLit !== e && ((m.__beLit = e), e.addMaterial(m)); });',
   ],
   ['use lazy meshes', 'colors: new Map(e.colors.map(({ id: e }) => [e, null])),', 'colors: e.tm ? new TMColors(e, a, tuftMaterial) : new Map(e.colors.map(({ id: e }) => [e, null])),'],
   [
