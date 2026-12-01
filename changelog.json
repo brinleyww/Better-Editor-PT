@@ -1,5 +1,13 @@
 [
     {
+        "id": 27,
+        "version": "35.13",
+        "changes": [
+            "13 new tall Scenery blocks: water tower, church, clock tower, watchtower, stone tower, silos, radio mast, wind turbine, obelisk, rock pinnacle, ice spire, a giant tree and a giant pine",
+            "Auto deco places up to three different landmarks instead of one, and every theme has six to pick from"
+        ]
+    },
+    {
         "id": 26,
         "version": "35.12",
         "changes": [

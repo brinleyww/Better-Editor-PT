@@ -14,7 +14,7 @@
 //    anything where the car's body went.
 // 4. Named landforms: hills behind the outside of the turns and further out, built from the stock sloped blocks.
 // 5. Scenery placed for a reason, from our Scenery blocks (tools/blocks/scenery.js, the editor's Scenery category),
-//    each copy turned and coloured its own way: a landmark the route bends round, stands at the start and finish, a
+//    each copy turned and coloured its own way: up to three landmarks the route bends round, stands at the start and finish, a
 //    pair of flags at each checkpoint, groves round the outside of turns, chevrons before the sharp ones, a feature on
 //    the inside, lamps and a fence along straights, more along bare stretches and big shapes further out.
 // Preset 2 (style 'crags') walls the road in with boulders stacked right beside it all the way round, with cliffs
@@ -179,8 +179,8 @@
     // A grove is one kind of tree: its biggest models go in the middle, medium ones round them, small ones at the edge.
     // colour: which of the look's colours it takes.
     const KINDS = {
-      broad: { big: ['TreeHuge', 'TreeBig'], mid: ['Tree', 'Tree', 'TreeBent', 'TreeTall'], small: ['TreeSmall', 'Tree'], colour: 'leaf' },
-      pine: { big: ['PineTall'], mid: ['Pine'], small: ['PineSmall'], colour: 'pine' },
+      broad: { big: ['TreeHuge', 'TreeBig', 'TreeHuge', 'TreeBig', 'TreeGiant'], mid: ['Tree', 'Tree', 'TreeBent', 'TreeTall'], small: ['TreeSmall', 'Tree'], colour: 'leaf' },
+      pine: { big: ['PineTall', 'PineTall', 'PineGiant'], mid: ['Pine'], small: ['PineSmall'], colour: 'pine' },
       palm: { big: ['Palm'], mid: ['Palm'], small: ['Palm'], colour: 'leaf' },
       cactus: { big: ['Cactus'], mid: ['Cactus', 'CactusSmall'], small: ['CactusSmall'], colour: 'cactus' },
     };
@@ -206,7 +206,7 @@
         homeTrees: ['Tree', 'TreeTall'],
         verge: 'Tuft',
         inside: ['home', 'outcrop', 'grove'],
-        landmark: ['Windmill'],
+        landmark: ['Windmill', 'WaterTower', 'Church', 'Silos', 'WindTurbine', 'ClockTower'],
         lamp: 'Lamp',
         fence: 'Fence',
         fallen: 0,
@@ -229,7 +229,7 @@
         homeTrees: ['Tree', 'TreeTall'],
         verge: 'Tuft',
         inside: ['home', 'outcrop', 'grove'],
-        landmark: ['Ruin'],
+        landmark: ['Ruin', 'Keep', 'Church', 'ClockTower', 'Watchtower', 'Obelisk'],
         lamp: 'Lamp',
         fence: 'StoneWall',
         fallen: 0.35,
@@ -247,7 +247,7 @@
         homeTrees: ['Pine', 'PineSmall'],
         verge: null,
         inside: ['home', 'outcrop', 'grove', 'crystals'],
-        landmark: ['Lighthouse'],
+        landmark: ['Lighthouse', 'IceSpire', 'Watchtower', 'Church', 'RadioMast', 'Keep'],
         lamp: 'Lamp',
         fence: 'Fence',
         fallen: 0.2,
@@ -265,12 +265,16 @@
         homeTrees: ['Palm'],
         verge: null,
         inside: ['outcrop', 'home', 'grove'],
-        landmark: ['Mesa', 'RockArch'],
+        landmark: ['Mesa', 'RockArch', 'RockPinnacle', 'WaterTower', 'Obelisk', 'RadioMast'],
         lamp: 'Lamp',
         fence: 'Fence',
         fallen: 0.3,
       },
     };
+    // Which of the look's colours a landmark takes (the rest take the roof colour). env: the season's own slot.
+    const LANDMARK_COLOUR = { Mesa: 'rock', RockArch: 'rock', RockPinnacle: 'rock', Obelisk: 'rock', IceSpire: 'env', WindTurbine: 'env', Lighthouse: 'cloth', WaterTower: 'cloth', RadioMast: 'cloth' };
+    // Landmarks that are rock or ice: they may stand on a slope.
+    const LANDMARK_NATURAL = new Set(['Mesa', 'RockArch', 'RockPinnacle', 'IceSpire']);
     // Every model a theme uses, in its first look's colours (tools/autodeco/bench.js draws each).
     const objectsFor = (name) => {
       const th = THEMES[name],
@@ -280,7 +284,7 @@
       for (const m of th.bushes ?? []) out[m] = () => one(m, lk.leaf[0]);
       for (const m of ['Boulder', 'Rocks', 'Rock', 'RockSmall']) out[m] = () => one(m, lk.rock);
       for (const m of ['Cabin', 'House']) out[m] = () => one(m, lk.roof);
-      for (const m of th.landmark) out[m] = () => one(m, lk.roof);
+      for (const m of th.landmark) out[m] = () => one(m, LANDMARK_COLOUR[m] == 'env' ? (th.ground == C.Winter ? 2 : th.ground == C.Desert ? 3 : 1) : lk[LANDMARK_COLOUR[m] ?? 'roof']);
       out[th.lamp] = () => one(th.lamp, lk.pole);
       out[th.fence] = () => one(th.fence, lk.fence);
       out.Flag = () => one('Flag', lk.cloth);
@@ -1494,21 +1498,34 @@
       const feature = (what, x, z, k, why, tx, tz) =>
         what == 'home' ? home(x, z, k, why) : what == 'outcrop' ? outcrop(x, z, why) : what == 'crystals' ? putModel('Crystals', look.rock == 2 ? 2 : 1, true, x, z, r.int(0, 3), why, 3, 30, 3) : grove(x, z, 3, why, tx, tz);
 
-      // 1. The landmark: outside the biggest turn, seen all the way round it (or beside the longest straight).
+      // 1. Landmarks, each a different one: the first outside the biggest turn, seen all the way round it (or beside
+      // the longest straight); with more to decorate, one or two more outside the next biggest turns, well apart.
       if (S.length) {
-        const t = turnsBySize[0];
-        let i, left;
-        if (t) (i = t.apex), (left = !t.left);
-        else {
-          const st = [...L.straights].sort((a, b) => b.i1 - b.i0 - (a.i1 - a.i0))[0];
-          i = st ? Math.floor((st.i0 + st.i1) / 2) : Math.floor(S.length / 2);
-          left = spaceOn(S[i], true) > spaceOn(S[i], false);
+        const models = theme.landmark.map((m) => [r(), m]).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
+        const env = theme.ground == C.Winter ? 2 : theme.ground == C.Desert ? 3 : 1;
+        const want = Math.min(models.length, amount < 1 ? 1 : amount > 1.2 ? 3 : 2);
+        const stood = [];
+        const stand = (i, left, why) => {
+          const [x, z] = outFrom(S[i], left, 10);
+          if (stood.some((q) => Math.hypot(q.x - x, q.z - z) < 30)) return;
+          const m = models[stood.length],
+            lc = LANDMARK_COLOUR[m] ?? 'roof';
+          if (putModel(m, lc == 'env' ? env : look[lc], LANDMARK_NATURAL.has(m), x, z, facing(S[i].x - x, S[i].z - z), why, 6, 30, 8)) stood.push(last());
+        };
+        if (turnsBySize.length) {
+          for (const t of turnsBySize) {
+            if (stood.length >= want || Math.abs(t.angle) < 0.6) break;
+            stand(t.apex, !t.left, `landmark outside the ${t.left ? 'left' : 'right'} turn, seen all the way round it`);
+          }
         }
-        const [x, z] = outFrom(S[i], left, 10);
-        const k = facing(S[i].x - x, S[i].z - z);
-        const m = r.pick(theme.landmark),
-          rocky = m == 'Mesa' || m == 'RockArch';
-        putModel(m, rocky ? look.rock : m == 'Lighthouse' ? look.cloth : look.roof, rocky, x, z, k, t ? `landmark outside the ${t.left ? 'left' : 'right'} turn, seen all the way round it` : 'landmark beside the longest straight', 6, 30, 8);
+        if (!stood.length || stood.length < want) {
+          const sts = [...L.straights].sort((a, b) => b.i1 - b.i0 - (a.i1 - a.i0));
+          for (const st of sts.length ? sts : [{ i0: 0, i1: S.length - 1 }]) {
+            if (stood.length >= want) break;
+            const i = Math.floor((st.i0 + st.i1) / 2);
+            stand(i, spaceOn(S[i], true) > spaceOn(S[i], false), 'landmark beside a long straight');
+          }
+        }
       }
       // 2. Stands at the start and the finish, facing the road, with a flag either side in the same colour.
       const stands = (idx, what) => {

@@ -3906,5 +3906,18 @@
  "SceneryFence": 5311,
  "SceneryStoneWall": 5312,
  "SceneryLamp": 5313,
- "SceneryFlag": 5314
+ "SceneryFlag": 5314,
+ "SceneryWaterTower": 5315,
+ "SceneryChurch": 5316,
+ "SceneryClockTower": 5317,
+ "SceneryWatchtower": 5318,
+ "SceneryKeep": 5319,
+ "ScenerySilos": 5320,
+ "SceneryRadioMast": 5321,
+ "SceneryWindTurbine": 5322,
+ "SceneryObelisk": 5323,
+ "SceneryRockPinnacle": 5324,
+ "SceneryIceSpire": 5325,
+ "SceneryTreeGiant": 5326,
+ "SceneryPineGiant": 5327
 }

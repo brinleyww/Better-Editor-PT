@@ -620,6 +620,348 @@ function crystals(seed) {
   return m;
 }
 
+// ---- tall landmarks -----------------------------------------------------------------------------------------------
+const lerp3 = (a, b, t) => add(a, mul(sub(b, a), t));
+// A cone or pyramid: n corners at radius R on height y (the first at angle a0), the tip h above.
+function cone(m, mat, y, R, h, n = 10, a0 = 0, c = [0, 0], under = 'SceneWoodB') {
+  const pts = [];
+  for (let i = 0; i < n; i++) pts.push([c[0] + Math.cos(a0 + (i / n) * TAU) * R, y, c[1] + Math.sin(a0 + (i / n) * TAU) * R]);
+  pts.push([c[0], y + h, c[1]]);
+  hullInto(m, pts, (nr) => (nr[1] > 0.05 ? mat : under));
+}
+// A flat disc standing a little proud of a wall at z (facing nz) or x (facing nx): a clock face.
+function discZ(m, mat, z, nz, cx, cy, R, n = 12) {
+  const zz = z + nz * 0.14;
+  for (let i = 0; i < n; i++) m.triFacing(mat, [cx, cy, zz], [cx + Math.cos((i / n) * TAU) * R, cy + Math.sin((i / n) * TAU) * R, zz], [cx + Math.cos(((i + 1) / n) * TAU) * R, cy + Math.sin(((i + 1) / n) * TAU) * R, zz], [0, 0, nz]);
+}
+function discX(m, mat, x, nx, cz, cy, R, n = 12) {
+  const xx = x + nx * 0.14;
+  for (let i = 0; i < n; i++) m.triFacing(mat, [xx, cy, cz], [xx, cy + Math.sin((i / n) * TAU) * R, cz + Math.cos((i / n) * TAU) * R], [xx, cy + Math.sin(((i + 1) / n) * TAU) * R, cz + Math.cos(((i + 1) / n) * TAU) * R], [nx, 0, 0]);
+}
+// Nothing below the part's own layer: a leaning leg's foot is cut off flat on the ground.
+function grounded(m) {
+  for (const list of m.byMat.values()) for (const v of list) if (v[1] < 0) v[1] = 0;
+  return m;
+}
+// A water tower: a banded tank under a cone roof on four braced legs, a riser pipe up the middle.
+function waterTower() {
+  const m = new Mesh();
+  const H = 20;
+  const legs = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([sx, sz]) => [[sx * 6.6, 0, sz * 6.6], [sx * 4.2, H, sz * 4.2]]);
+  for (const [a, b] of legs) {
+    m.box('SceneStone', [a[0] - 1, 0, a[2] - 1], [a[0] + 1, 0.6, a[2] + 1], 'SceneStoneB');
+    m.beam('SceneMetal', a, b, 0.4);
+  }
+  for (let i = 0; i < 4; i++) {
+    const [a0, b0] = legs[i],
+      [a1, b1] = legs[(i + 1) % 4];
+    const at = (l, t) => lerp3(l[0], l[1], t);
+    for (const [t0, t1] of [[0.08, 0.5], [0.5, 0.95]]) {
+      m.beam('SceneMetal', at([a0, b0], t0), at([a1, b1], t1), 0.16);
+      m.beam('SceneMetal', at([a1, b1], t0), at([a0, b0], t1), 0.16);
+      m.beam('SceneMetal', at([a0, b0], t1), at([a1, b1], t1), 0.2);
+    }
+  }
+  tube(m, 'SceneMetal', [[0, 0, 0], [0, H, 0]], [0.8, 0.8], 7, { capTop: false });
+  // The walkway round the tank's foot, with a rail.
+  tube(m, 'SceneMetal', [[0, H - 0.4, 0], [0, H, 0]], [7.4, 7.4], 12, { capFoot: true });
+  for (let i = 0; i < 12; i++) {
+    const p = (k) => [Math.cos((k / 12) * TAU) * 7.2, H, Math.sin((k / 12) * TAU) * 7.2];
+    m.beam('SceneMetal', p(i), add(p(i), [0, 1.5, 0]), 0.1);
+    m.beam('SceneMetal', add(p(i), [0, 1.5, 0]), add(p(i + 1), [0, 1.5, 0]), 0.1);
+  }
+  tube(m, 'SceneClothB', [[0, H, 0], [0, H + 2.2, 0]], [6, 6], 12, { capTop: false });
+  tube(m, 'SceneCloth', [[0, H + 2.2, 0], [0, H + 6.4, 0]], [6, 6], 12, { capTop: false });
+  tube(m, 'SceneClothB', [[0, H + 6.4, 0], [0, H + 8.2, 0]], [6, 6], 12, { capTop: false });
+  cone(m, 'SceneRoof', H + 8.2, 6.5, 3.6, 12, 0, [0, 0], 'SceneMetal');
+  tube(m, 'SceneMetal', [[0, H + 11.4, 0], [0, H + 13.4, 0]], [0.18, 0.12], 5);
+  return m;
+}
+// A church: a nave under a gable roof and a square bell tower with a tall spire and a cross at the front (-z).
+function church() {
+  const m = new Mesh();
+  const nave = new Mesh();
+  const w = 11,
+    d = 19,
+    h = 9;
+  nave.box('SceneStone', [-w / 2 - 0.4, 0, -d / 2 - 0.4], [w / 2 + 0.4, 0.9, d / 2 + 0.4], 'SceneStoneB');
+  nave.box('SceneWall', [-w / 2, 0.9, -d / 2], [w / 2, h, d / 2]);
+  gable(nave, w, d, h, 6.5);
+  for (const z of [-5.5, 0, 5.5]) for (const s of [-1, 1]) panelX(nave, 'SceneWindow', (s * w) / 2, s, z - 0.8, z + 0.8, 3, 7.2);
+  panelZ(nave, 'SceneWindow', d / 2, 1, -1, 1, 4, 9.5);
+  m.merge(nave, [0, 0, 5.5]);
+  // The tower, in front of the nave.
+  const T = 3.9,
+    tz = -7.6,
+    TH = 25;
+  m.box('SceneStone', [-T - 0.4, 0, tz - T - 0.4], [T + 0.4, 1.2, tz + T + 0.4], 'SceneStoneB');
+  m.box('SceneWall', [-T, 1.2, tz - T], [T, TH, tz + T]);
+  m.box('SceneStone', [-T - 0.5, TH, tz - T - 0.5], [T + 0.5, TH + 0.9, tz + T + 0.5], 'SceneStoneB');
+  panelZ(m, 'SceneDark', tz - T, -1, -1.3, 1.3, 1.2, 5.2);
+  panelZ(m, 'SceneWindow', tz - T, -1, -0.8, 0.8, 8.5, 12.5);
+  // Belfry openings on all four sides.
+  panelZ(m, 'SceneDark', tz - T, -1, -1.2, 1.2, 18.5, 23);
+  panelZ(m, 'SceneDark', tz + T, 1, -1.2, 1.2, 18.5, 23);
+  panelX(m, 'SceneDark', -T, -1, tz - 1.2, tz + 1.2, 18.5, 23);
+  panelX(m, 'SceneDark', T, 1, tz - 1.2, tz + 1.2, 18.5, 23);
+  cone(m, 'SceneRoof', TH + 0.9, 5.6, 17, 4, Math.PI / 4, [0, tz]);
+  const top = TH + 17.6;
+  m.beam('SceneMetal', [0, top - 1, tz], [0, top + 3.2, tz], 0.16);
+  m.beam('SceneMetal', [-1.1, top + 1.9, tz], [1.1, top + 1.9, tz], 0.16);
+  return m;
+}
+// A clock tower: a stone foot, a plastered shaft, a clock on every side, an open belfry and a pyramid roof.
+function clockTower() {
+  const m = new Mesh();
+  const S = 3.8;
+  m.box('SceneStone', [-5, 0, -5], [5, 1, 5], 'SceneStoneB');
+  m.box('SceneStoneB', [-S - 0.4, 1, -S - 0.4], [S + 0.4, 5, S + 0.4]);
+  m.box('SceneWall', [-S, 5, -S], [S, 27, S]);
+  m.box('SceneStone', [-S - 0.5, 27, -S - 0.5], [S + 0.5, 27.9, S + 0.5], 'SceneStoneB');
+  m.box('SceneWall', [-S, 27.9, -S], [S, 34.5, S]);
+  m.box('SceneStone', [-S - 0.7, 34.5, -S - 0.7], [S + 0.7, 35.5, S + 0.7], 'SceneStoneB');
+  panelZ(m, 'SceneDark', -S - 0.4, -1, -1.1, 1.1, 1, 4.4);
+  for (const y of [9, 15, 21]) {
+    panelZ(m, 'SceneWindow', -S, -1, -0.6, 0.6, y, y + 2.4);
+    panelX(m, 'SceneWindow', S, 1, -0.6, 0.6, y + 1.5, y + 3.9);
+    panelZ(m, 'SceneWindow', S, 1, -0.6, 0.6, y + 3, y + 5.4);
+    panelX(m, 'SceneWindow', -S, -1, -0.6, 0.6, y + 1.5, y + 3.9);
+  }
+  // The clocks: a pale face, a dark rim behind it and two hands.
+  const cy = 31.2;
+  for (const s of [-1, 1]) {
+    discZ(m, 'SceneDark', s * S - s * 0.06, s, 0, cy, 2.9);
+    discZ(m, 'SceneSail', s * S, s, 0, cy, 2.5);
+    panelZ(m, 'SceneDark', s * S + s * 0.1, s, -0.14, 0.14, cy - 0.2, cy + 2);
+    panelZ(m, 'SceneDark', s * S + s * 0.1, s, -0.2, 1.5, cy - 0.16, cy + 0.16);
+    discX(m, 'SceneDark', s * S - s * 0.06, s, 0, cy, 2.9);
+    discX(m, 'SceneSail', s * S, s, 0, cy, 2.5);
+    panelX(m, 'SceneDark', s * S + s * 0.1, s, -0.14, 0.14, cy - 0.2, cy + 2);
+    panelX(m, 'SceneDark', s * S + s * 0.1, s, -0.2, 1.5, cy - 0.16, cy + 0.16);
+  }
+  // The belfry: four corner piers round a dark bell chamber.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box('SceneStone', [sx * 3.9 - 0.7, 35.5, sz * 3.9 - 0.7], [sx * 3.9 + 0.7, 39.5, sz * 3.9 + 0.7], 'SceneStoneB');
+  m.box('SceneDark', [-3.2, 35.5, -3.2], [3.2, 39.5, 3.2]);
+  m.box('SceneStone', [-4.9, 39.5, -4.9], [4.9, 40.2, 4.9], 'SceneStoneB');
+  cone(m, 'SceneRoof', 40.2, 7.4, 8.5, 4, Math.PI / 4);
+  tube(m, 'SceneMetal', [[0, 48.2, 0], [0, 51, 0]], [0.2, 0.1], 5);
+  return m;
+}
+// A timber lookout: four leaning legs with cross braces, a railed deck, a hut under a pyramid roof, a ladder.
+function watchtower() {
+  const m = new Mesh();
+  const H = 23;
+  const legs = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([sx, sz]) => [[sx * 5.6, 0, sz * 5.6], [sx * 3.6, H, sz * 3.6]]);
+  for (const [a, b] of legs) m.beam('SceneWood', a, b, 0.42);
+  for (let i = 0; i < 4; i++) {
+    const A = legs[i],
+      B = legs[(i + 1) % 4];
+    const at = (l, t) => lerp3(l[0], l[1], t);
+    for (const [t0, t1] of [[0.05, 0.36], [0.36, 0.66], [0.66, 0.96]]) {
+      m.beam('SceneWoodB', at(A, t0), at(B, t1), 0.2);
+      m.beam('SceneWoodB', at(B, t0), at(A, t1), 0.2);
+      m.beam('SceneWood', at(A, t1), at(B, t1), 0.24);
+    }
+  }
+  m.box('SceneWood', [-5.6, H, -5.6], [5.6, H + 0.6, 5.6], 'SceneWoodB');
+  const y = H + 0.6;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box('SceneWoodB', [sx * 5.3 - 0.22, y, sz * 5.3 - 0.22], [sx * 5.3 + 0.22, y + 2, sz * 5.3 + 0.22]);
+  for (const s of [-1, 1]) {
+    m.box('SceneWoodB', [-5.3, y + 1.7, s * 5.3 - 0.14], [5.3, y + 2, s * 5.3 + 0.14]);
+    m.box('SceneWoodB', [s * 5.3 - 0.14, y + 1.7, -5.3], [s * 5.3 + 0.14, y + 2, 5.3]);
+    m.box('SceneWoodB', [-5.3, y + 0.8, s * 5.3 - 0.1], [5.3, y + 1, s * 5.3 + 0.1]);
+    m.box('SceneWoodB', [s * 5.3 - 0.1, y + 0.8, -5.3], [s * 5.3 + 0.1, y + 1, 5.3]);
+  }
+  m.box('SceneWood', [-3.2, y, -3.2], [3.2, y + 4.6, 3.2]);
+  for (const s of [-1, 1]) {
+    panelZ(m, 'SceneWindow', s * 3.2, s, -1.7, 1.7, y + 2, y + 3.6);
+    panelX(m, 'SceneWindow', s * 3.2, s, -1.7, 1.7, y + 2, y + 3.6);
+  }
+  cone(m, 'SceneRoof', y + 4.6, 6.6, 4.4, 4, Math.PI / 4);
+  // The ladder up the front.
+  const foot = [0, 0, -7.2],
+    head = [0, H, -5.75];
+  for (const s of [-0.7, 0.7]) m.beam('SceneWoodB', add(foot, [s, 0, 0]), add(head, [s, 0, 0]), 0.12);
+  for (let i = 1; i < 12; i++) m.beam('SceneWoodB', add(lerp3(foot, head, i / 12), [-0.7, 0, 0]), add(lerp3(foot, head, i / 12), [0.7, 0, 0]), 0.09);
+  return m;
+}
+// Two grain silos: hooped drums under domes, a filler pipe up the tall one and over to the short one.
+function silos() {
+  const m = new Mesh();
+  const drum = (cx, cz, R, H) => {
+    tube(m, 'SceneStone', [[cx, 0, cz], [cx, 0.8, cz]], [R + 0.5, R + 0.5], 12, { topMat: 'SceneStone' });
+    tube(m, 'SceneWall', [[cx, 0.8, cz], [cx, H, cz]], [R, R], 12, { capTop: false });
+    for (let y = 4; y < H - 1; y += 4.5) tube(m, 'SceneMetal', [[cx, y, cz], [cx, y + 0.35, cz]], [R + 0.12, R + 0.12], 12, { capFoot: true });
+    const pts = [];
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      pts.push([cx + Math.cos(a) * (R + 0.25), H, cz + Math.sin(a) * (R + 0.25)], [cx + Math.cos(a) * R * 0.72, H + R * 0.42, cz + Math.sin(a) * R * 0.72]);
+    }
+    pts.push([cx, H + R * 0.62, cz]);
+    hullInto(m, pts, (nr) => (nr[1] > 0.05 ? (nr[1] > 0.75 ? 'SceneRoof' : 'SceneRoofB') : 'SceneMetal'));
+  };
+  drum(3.2, 0, 5.4, 25);
+  drum(-7.2, 1.5, 4.2, 17);
+  panelZ(m, 'SceneDark', -5.25, -1, 2.2, 4.2, 0.8, 4);
+  tube(m, 'SceneMetal', [[3.2, 0, -6.1], [3.2, 27.5, -6.1], [3.2, 29.6, -4], [3.2, 29.2, -1]], [0.45, 0.45, 0.45, 0.45], 6);
+  tube(m, 'SceneMetal', [[2, 28.6, 0.2], [-3, 24.5, 1], [-7.2, 20.2, 1.5]], [0.4, 0.4, 0.4], 6);
+  return m;
+}
+// A radio mast: a three-legged lattice in red and white bands, an aerial and a lamp on top, a hut at its foot.
+function radioMast() {
+  const m = new Mesh();
+  const H = 56,
+    N = 8;
+  const leg = (i, y) => {
+    const R = 4.6 - (y / H) * 3.9,
+      a = (i / 3) * TAU + Math.PI / 6;
+    return [Math.cos(a) * R, y, Math.sin(a) * R];
+  };
+  for (let i = 0; i < 3; i++) m.box('SceneStone', add(leg(i, 0), [-1, 0, -1]), add(leg(i, 0.7), [1, 0, 1]), 'SceneStoneB');
+  for (let s = 0; s < N; s++) {
+    const y0 = (H / N) * s,
+      y1 = (H / N) * (s + 1),
+      mat = s % 2 ? 'SceneSail' : 'SceneCloth';
+    for (let i = 0; i < 3; i++) {
+      m.beam(mat, leg(i, y0), leg(i, y1), 0.3);
+      m.beam(mat, leg(i, y1), leg((i + 1) % 3, y1), 0.16);
+      m.beam(mat, s % 2 ? leg(i, y0) : leg((i + 1) % 3, y0), s % 2 ? leg((i + 1) % 3, y1) : leg(i, y1), 0.14);
+    }
+  }
+  m.box('SceneMetal', [-1.1, H, -1.1], [1.1, H + 0.4, 1.1]);
+  m.box('SceneWindow', [-0.45, H + 0.4, -0.45], [0.45, H + 1.4, 0.45]);
+  tube(m, 'SceneMetal', [[0, H + 1.4, 0], [0, H + 8, 0]], [0.16, 0.08], 5);
+  // Dishes on two legs.
+  for (const [i, y] of [[0, 38], [1, 44]]) {
+    const p = leg(i, y),
+      o = norm([p[0], 0, p[2]]);
+    const pts = [add(p, mul(o, 0.3))];
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * TAU,
+        t = [-o[2], 0, o[0]];
+      pts.push(add(add(p, mul(o, 1.2)), add(mul(t, Math.cos(a) * 1.5), [0, Math.sin(a) * 1.5, 0])));
+    }
+    hullInto(m, pts, () => 'SceneSail');
+  }
+  m.box('SceneWall', [5.5, 0, -2.2], [9.5, 3.2, 2.2]);
+  m.box('SceneRoof', [5.2, 3.2, -2.5], [9.8, 3.7, 2.5], 'SceneRoofB');
+  panelX(m, 'SceneDark', 5.5, -1, -0.7, 0.7, 0, 2.5);
+  return m;
+}
+// A wind turbine: a tapering white tower, a nacelle and three long blades on the -z side.
+function windTurbine() {
+  const m = new Mesh();
+  const H = 46;
+  tube(m, 'SceneStone', [[0, 0, 0], [0, 0.8, 0]], [3.6, 3.6], 10, { topMat: 'SceneStone' });
+  tube(m, 'SceneSail', [[0, 0.8, 0], [0, H, 0]], [2.2, 1.25], 10, { capTop: false });
+  panelZ(m, 'SceneDark', -2.15, -1, -0.7, 0.7, 0.8, 3.4);
+  m.box('SceneSail', [-1.5, H, -4.2], [1.5, H + 2.8, 3.6]);
+  m.box('SceneMetal', [-1.2, H + 0.3, 3.6], [1.2, H + 2.5, 4]);
+  const hub = [0, H + 1.4, -5.4];
+  {
+    const pts = [[0, H + 1.4, -6.9]];
+    for (let k = 0; k < 8; k++) pts.push([Math.cos((k / 8) * TAU) * 1.3, H + 1.4 + Math.sin((k / 8) * TAU) * 1.3, -4.2], [Math.cos((k / 8) * TAU) * 1.3, H + 1.4 + Math.sin((k / 8) * TAU) * 1.3, -5.6]);
+    hullInto(m, pts, () => 'SceneMetal');
+  }
+  const L = 19;
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * TAU + 1.75;
+    const d = [Math.cos(a), Math.sin(a), 0],
+      s = [-d[1], d[0], 0];
+    const at = (t, w, th) => {
+      const c = add(hub, mul(d, 0.8 + t * L));
+      return [add(add(c, mul(s, w * 0.35)), [0, 0, -th]), add(add(c, mul(s, w * 0.35)), [0, 0, th]), add(add(c, mul(s, -w * 0.65)), [0, 0, th * 0.4]), add(add(c, mul(s, -w * 0.65)), [0, 0, -th * 0.4])];
+    };
+    hullInto(m, [...at(0, 1, 0.45), ...at(0.18, 2.3, 0.35), ...at(0.6, 1.5, 0.22), ...at(1, 0.5, 0.1)], () => 'SceneSail');
+  }
+  return m;
+}
+// An obelisk: a tapering stone needle with a metal tip on a stepped plinth.
+function obelisk() {
+  const m = new Mesh();
+  m.box('SceneStone', [-5.5, 0, -5.5], [5.5, 1, 5.5], 'SceneStoneB');
+  m.box('SceneStone', [-4.3, 1, -4.3], [4.3, 2, 4.3], 'SceneStoneB');
+  m.box('SceneStone', [-3, 2, -3], [3, 6.5, 3], 'SceneStoneB');
+  m.box('SceneStone', [-3.4, 6.5, -3.4], [3.4, 7.2, 3.4], 'SceneStoneB');
+  for (const s of [-1, 1]) {
+    panelZ(m, 'SceneDark', s * 3, s, -1.6, 1.6, 3.2, 5.4);
+    panelX(m, 'SceneDark', s * 3, s, -1.6, 1.6, 3.2, 5.4);
+  }
+  const a = 2.2,
+    b = 1.35,
+    y0 = 7.2,
+    y1 = 31;
+  const pts = [];
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) pts.push([sx * a, y0, sz * a], [sx * b, y1, sz * b]);
+  hullInto(m, pts, (nr) => (Math.abs(nr[0]) > Math.abs(nr[2]) ? 'SceneStone' : 'SceneStoneB'));
+  cone(m, 'SceneMetal', y1, b * Math.SQRT2, 2.6, 4, Math.PI / 4, [0, 0], 'SceneMetal');
+  return m;
+}
+// A stone tower: a round keep with battlements, a turret under a cone roof and a pennant.
+function keep() {
+  const m = new Mesh();
+  tube(m, 'SceneStoneB', [[0, 0, 0], [0, 2, 0]], [7.2, 6.4], 12, { capTop: false });
+  tube(m, 'SceneStone', [[0, 2, 0], [0, 25, 0]], [6.4, 5.6], 12, { capTop: false });
+  tube(m, 'SceneStoneB', [[0, 25, 0], [0, 26.4, 0]], [6.5, 6.5], 12, { capFoot: true, topMat: 'SceneStoneB' });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU,
+      o = [Math.cos(a), 0, Math.sin(a)],
+      t = [-o[2], 0, o[0]];
+    const pts = [];
+    for (const r of [5.2, 6.5]) for (const w of [-1.25, 1.25]) for (const y of [26.4, 28.6]) pts.push(add(add(mul(o, r), mul(t, w)), [0, y, 0]));
+    hullInto(m, pts, byUp('SceneStone', 'SceneStoneB'));
+  }
+  panelZ(m, 'SceneDark', -6.9, -1, -1.2, 1.2, 0, 4);
+  for (const [y, s] of [[8, -1], [13, 1], [18, -1]]) {
+    panelZ(m, 'SceneDark', s * (6.4 - (y / 25) * 0.8) - s * 0.25, s, -0.35, 0.35, y, y + 2.6);
+    panelX(m, 'SceneDark', -s * (6.4 - (y / 25) * 0.8) + s * 0.25, -s, -0.35, 0.35, y + 2, y + 4.6);
+  }
+  tube(m, 'SceneStone', [[0, 26.4, 0], [0, 32, 0]], [2.9, 2.9], 10, { capTop: false });
+  for (const s of [-1, 1]) panelZ(m, 'SceneWindow', s * 2.75, s, -0.45, 0.45, 28.6, 30.6);
+  cone(m, 'SceneRoof', 32, 3.7, 5.4, 10);
+  tube(m, 'SceneMetal', [[0, 37, 0], [0, 43, 0]], [0.14, 0.1], 5);
+  for (const dz of [-0.07, 0.07]) m.triFacing(dz < 0 ? 'SceneClothB' : 'SceneCloth', [0.1, 42.8, dz], [0.1, 40.4, dz], [4.4, 41.6, dz], [0, 0, dz]);
+  return m;
+}
+// A rock pinnacle: a tall stack of weathered rock with a wider cap, fallen pieces round its foot.
+function pinnacle(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  rockInto(m, seed + 1, [7, 5, 6.2], { n: 24, sink: 0.35 });
+  for (const [x, y, z, rx, ry, rz] of [[0.4, 3, 0.2, 4.4, 7.5, 4.1], [1, 12, -0.3, 3.5, 7, 3.3], [0.5, 20.5, 0.4, 2.9, 6.5, 2.8]]) rockInto(m, Math.floor(r() * 1e9), [rx, ry, rz], { n: 18, lump: 0.2, sink: 0.05, at: [x, y, z] });
+  rockInto(m, Math.floor(r() * 1e9), [4.6, 2.6, 4.2], { n: 18, lump: 0.18, sink: 0.1, at: [0.8, 30.5, 0.2] });
+  for (let i = 0; i < 4; i++) {
+    const a = r() * TAU;
+    rockInto(m, Math.floor(r() * 1e9), [r.range(1.2, 2.4), r.range(1, 1.8), r.range(1.2, 2.4)], { n: 12, at: [Math.cos(a) * 8, 0, Math.sin(a) * 7.5] });
+  }
+  return m;
+}
+// An ice spire: one great shard and lesser ones leaning off it, out of a frozen base.
+function iceSpire(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  rockInto(m, seed + 3, [7, 2.4, 6.2], { n: 18 });
+  const shard = (base, dir, L, w) => {
+    const side = norm(cross(dir, [0, 0, 1])),
+      side2 = cross(dir, side);
+    const pts = [];
+    for (let k = 0; k < 6; k++) {
+      const q = (k / 6) * TAU;
+      pts.push(add(base, add(mul(side, Math.cos(q) * w), mul(side2, Math.sin(q) * w))));
+      pts.push(add(add(base, mul(dir, L * 0.78)), add(mul(side, Math.cos(q) * w * 0.8), mul(side2, Math.sin(q) * w * 0.8))));
+    }
+    pts.push(add(base, mul(dir, L)));
+    hullInto(m, pts, (nr) => (nr[1] > 0.5 ? 'SceneIce' : 'SceneIceB'));
+  };
+  shard([0, 0.5, 0], norm([0.06, 1, -0.04]), 36, 3);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + r() * 0.6,
+      lean = r.range(0.18, 0.42);
+    shard([Math.cos(a) * 2.6, 0.5, Math.sin(a) * 2.6], norm([Math.cos(a) * lean, 1, Math.sin(a) * lean]), r.range(11, 24), r.range(1.1, 1.9));
+  }
+  return m;
+}
+
 // ---- the set ------------------------------------------------------------------------------------------------------
 // The editor's Scenery category (build.js family Scenery), one tab per kind with headings inside.
 function buildScenery() {
@@ -681,6 +1023,20 @@ function buildScenery() {
   put('StoneWall', 'Stone wall', 'Roadside', 'Fences and walls', stoneWall(71));
   put('Lamp', 'Lamp post', 'Roadside', 'Lamps and flags', lamp());
   put('Flag', 'Flag', 'Roadside', 'Lamps and flags', flag());
+  // Tall things, added later (new blocks go last, so the ones above keep their place in the block file).
+  put('WaterTower', 'Water tower', 'Buildings', 'Landmarks', grounded(waterTower()));
+  put('Church', 'Church', 'Buildings', 'Landmarks', church());
+  put('ClockTower', 'Clock tower', 'Buildings', 'Landmarks', clockTower());
+  put('Watchtower', 'Watchtower', 'Buildings', 'Landmarks', grounded(watchtower()));
+  put('Keep', 'Stone tower', 'Buildings', 'Landmarks', keep());
+  put('Silos', 'Silos', 'Buildings', 'Landmarks', silos());
+  put('RadioMast', 'Radio mast', 'Buildings', 'Landmarks', grounded(radioMast()));
+  put('WindTurbine', 'Wind turbine', 'Buildings', 'Landmarks', windTurbine());
+  put('Obelisk', 'Obelisk', 'Buildings', 'Landmarks', obelisk());
+  put('RockPinnacle', 'Rock pinnacle', 'Rocks', 'Formations', pinnacle(81));
+  put('IceSpire', 'Ice spire', 'Rocks', 'Crystals', grounded(iceSpire(82)));
+  put('TreeGiant', 'Tree, giant', 'Trees', 'Broadleaf trees', tree(83, { h: 22, R: 17, H: 15, lean: [1.5, 1], lobes: 6 }));
+  put('PineGiant', 'Pine, giant', 'Trees', 'Pines', pine(84, { h: 46, R: 10, tiers: 7 }));
   return out;
 }
 
