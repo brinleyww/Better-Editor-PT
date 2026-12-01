@@ -1623,9 +1623,9 @@
         }
 
       // ==== Preset 2: crags ==========================================================================================
-      // Boulders piled into ridges right beside the road on both sides, the way they are stacked by hand: each one on
-      // half steps, turned its own way, sunk into the ground and into its neighbours, in rows that rise away from the
-      // road. Ridges come and go along the route and change height and width; a cliff, spire or mesa stands behind
+      // Boulders piled into a wall right beside the road on both sides, the way they are stacked by hand: each one on
+      // half steps, turned its own way, standing on the ground or resting in the one under it, layer over layer; the
+      // wall rises from the road and tapers back to the ground behind, at a slope that changes along the route. Ridges come and go along the route and change height and width; a cliff, spire or mesa stands behind
       // the taller ones, dead trees, pines or crystals grow on top, logs, small rocks and tall grass lie at the foot.
       // Rocks overlap our ground and each other, never the track, the driving room, the space over a road or any
       // other object.
@@ -1713,24 +1713,47 @@
         // In an area they go on the part of the route inside it.
         const inZone = (p) => !opts.area || (p.x >= opts.area.x0 && p.x < opts.area.x1 + 1 && p.z >= opts.area.z0 && p.z < opts.area.z1 + 1);
         const roomy = (p) => spaceOn(p, true) >= spaceOn(p, false);
-        // A heap of boulders round (x, z), levels high, its top in the middle. Returns the layer of its top.
-        const heap = (x, z, levels, col) => {
-          const g = gAt(x, z);
-          if (g === undefined) return null;
-          let top = null;
-          for (let k = 0; k < levels; k++) {
-            const R = (levels - 1 - k) * 1.7,
-              n = k == levels - 1 ? 1 : Math.max(3, Math.round(R * 2.2)),
-              a0 = r() * TAU;
-            for (let i = 0; i < n; i++) {
-              const a = a0 + (i / n) * TAU,
-                px = x + Math.cos(a) * R,
-                pz = z + Math.sin(a) * R,
-                gg = gAt(px, pz);
-              if (gg === undefined) continue;
-              if (ridgeRock('BoulderBig', px, Math.max(gg, g + k * 1.6 - (k ? 0.5 : 0)), pz, col, k == 0 || r() < 0.6) && k == levels - 1) top = g + k * 1.6 + 2;
-            }
+        // Rocks stacked from the ground at (x, z) up to layer top, each one resting in the one under it, so nothing
+        // hangs in the air: the first stands on the ground, the next ones start halfway up the one below. A stack that
+        // is stopped part way ends there. Where there is little height to fill, one smaller rock. Returns the top one.
+        const stack = (x, z, g, top, col) => {
+          if (top - g < 0.9) {
+            const m = r.pick(['Boulder', 'Rocks', 'Rock', 'Boulder']);
+            return ridgeRock(m, x, g, z, col, true) ? { x, z, base: g, tall: m == 'Boulder' ? 1 : 0.5 } : null;
           }
+          let base = g,
+            last = null;
+          for (let n = 0; n < 8; n++) {
+            const left = top - base;
+            if (n && left < 0.8) break;
+            const big = left >= 1.6,
+              px = x + (n ? r() - 0.5 : 0),
+              pz = z + (n ? r() - 0.5 : 0);
+            // The top one of a stack may lie any way up, sunk deeper into the one below.
+            const lying = n > 0 && left <= 3 && r() < 0.45;
+            if (!ridgeRock(big ? 'BoulderBig' : 'Boulder', px, lying ? base - 0.5 : base, pz, col, !lying)) break;
+            last = { x: px, z: pz, base, tall: big ? 2 : 1 };
+            base += big ? 1.5 : 1;
+          }
+          return last;
+        };
+        // A heap of boulders round (x, z), a cone high layers tall and R tiles round, solid to the ground. Returns the
+        // layer of its top.
+        const heap = (x, z, high, R, col) => {
+          const g0 = gAt(x, z);
+          if (g0 === undefined) return null;
+          let top = null;
+          for (let dx = -R; dx <= R; dx += 2)
+            for (let dz = -R; dz <= R; dz += 2) {
+              const d = Math.hypot(dx, dz);
+              if (d > R) continue;
+              const px = x + dx + (d ? r() - 0.5 : 0),
+                pz = z + dz + (d ? r() - 0.5 : 0),
+                g = gAt(px, pz);
+              if (g === undefined) continue;
+              const t = stack(px, pz, g, Math.max(g, g0 + high * (1 - d / (R + 1))), col);
+              if (t && !d) top = t.base + t.tall;
+            }
           return top;
         };
         // The two turns of a stock Block that stand it up as a wall one tile thick, across x and across z.
@@ -1821,30 +1844,26 @@
           peak(i) {
             const p = S[i],
               [x, z] = outFrom(p, roomy(p), 9 + r.int(0, 3)),
-              levels = 4 + r.int(0, 2),
+              high = 6 + r.int(0, 4),
+              R = 6 + r.int(0, 2),
               col = colAt(x, z),
-              top = heap(x, z, levels, col);
+              top = heap(x, z, high, R, col);
             if (top == null) return false;
-            rock(r.pick(['Cliff', 'RockSpire', 'Mesa']), x, top - 1.5, z, col, true);
-            for (let k = 0; k < 4; k++) {
-              const a = r() * TAU,
-                d = 2.5 + r() * 3;
-              rock(r.pick(['PineSmall', 'Pine', 'TreeDead']), x + Math.cos(a) * d, top - 1 - d * 0.7, z + Math.sin(a) * d, look.pine ?? 1, true, true);
-            }
+            rock(r.pick(['Cliff', 'RockSpire', 'Mesa']), x, top - 1, z, col, true);
             return true;
           },
           // A lighthouse on a mound of boulders.
           lighthouse(i) {
             const p = S[i],
               [x, z] = outFrom(p, roomy(p), 6 + r.int(0, 2)),
-              top = heap(x, z, 2, colAt(x, z));
+              top = heap(x, z, 2.5, 3, colAt(x, z));
             return top != null && rock('Lighthouse', x, top - 0.5, z, look.cloth, true, true);
           },
           // A windmill on a mound of boulders.
           windmill(i) {
             const p = S[i],
               [x, z] = outFrom(p, roomy(p), 7 + r.int(0, 2)),
-              top = heap(x, z, 2, colAt(x, z));
+              top = heap(x, z, 2.5, 4, colAt(x, z));
             return top != null && rock('Windmill', x, top - 0.5, z, look.roof, true, true);
           },
           // A field of crystals in one colour, growing out of the rocks.
@@ -1857,8 +1876,8 @@
               const [x, z] = outFrom(S[Math.max(0, Math.min(S.length - 1, i + r.int(-5, 5)))], left, 2 + r() * 6),
                 g = gAt(x, z);
               if (g === undefined) continue;
-              ridgeRock(r.pick(['Boulder', 'BoulderBig']), x, g, z, colAt(x, z), true);
-              if (rock('Crystals', x + r() - 0.5, g + 0.5 + r.int(0, 2) * 0.5, z + r() - 0.5, colr, r() < 0.7, true)) n++;
+              const on = ridgeRock('Boulder', x, g, z, colAt(x, z), true);
+              if (rock('Crystals', x, g + (on ? 0.5 + r.int(0, 1) * 0.5 : 0), z, colr, true, true)) n++;
             }
             return n >= 3;
           },
@@ -1872,7 +1891,7 @@
                 g = gAt(x, z);
               if (g === undefined) continue;
               const on = ridgeRock('BoulderBig', x, g, z, colAt(x, z), true);
-              if (rock(k % 4 == 3 ? 'Log' : 'TreeDead', x, g + (on ? 2 : 0), z, look.timber, true, true)) n++;
+              if (rock(k % 4 == 3 && !on ? 'Log' : 'TreeDead', x, g + (on ? 2 : 0), z, look.timber, true, true)) n++;
             }
             return n >= 3;
           },
@@ -1940,70 +1959,80 @@
           }
         }
 
-        // ---- the ridges: the band round every piece of road, on a 2-tile grid, the rows nearest the road first ----
+        // ---- the walls: the band round every piece of road, on a 2-tile grid ----
+        // The wall's top follows a profile across the band: up from the road's level over the first part, then
+        // tapering back down to the ground on the far side. How high it peaks, where, how wide the band is and how
+        // the far side falls (bulging or hollow) all change along the route, so no two stretches slope alike.
+        const peakAt = noise(13),
+          fall = noise(17);
+        const HIGH = amount < 0.8 ? 3 : amount > 1.2 ? 6.5 : 5;
+        const bandAt = (x, z) => (0.55 + 0.45 * wide(x, z)) * (rowsMax * ROW + 3);
+        // The layer the wall's top reaches at a spot d tiles from the road, over ground at layer g.
+        const topAt = (x, z, d, g) => {
+          const t = Math.min(1, Math.max(0, (d - EDGE) / bandAt(x, z))),
+            tin = 0.18 + 0.3 * peakAt(x, z),
+            P = 1.2 + HIGH * tall(x, z),
+            shape = t < tin ? 0.35 + 0.65 * (t / tin) : Math.pow(1 - (t - tin) / (1 - tin), 0.6 + 1.3 * fall(x, z));
+          // Beside road that stands over the ground the wall starts from the road's level, less so further out.
+          const lift = Math.min(5, Math.max(0, roadLayerNear(x, z) - g)) * (1 - t);
+          return g + lift + P * shape;
+        };
         const spots = [];
         for (let gx = gx0 + 2; gx < gx1; gx += 2)
           for (let gz = gz0 + 2; gz < gz1; gz += 2) {
             const x = gx + r() * 1.4 - 0.7,
               z = gz + r() * 1.4 - 0.7,
               d = roadDist(x, z);
-            if (d < EDGE || d > EDGE + rowsMax * ROW + 1) continue;
-            const reach = EDGE + (0.5 + 0.5 * wide(x, z)) * rowsMax * ROW;
-            if (d > reach || have(x, z) > cover) continue;
-            spots.push({ x, z, d, last: d + ROW > reach });
+            if (d < EDGE || d > EDGE + bandAt(x, z) || have(x, z) > cover) continue;
+            spots.push({ x, z, d });
           }
         spots.sort((a, b) => a.d - b.d);
         for (const sp of spots) {
           let { x, z } = sp;
-          const j = Math.floor((sp.d - EDGE) / ROW),
-            h = tall(x, z),
-            col = colAt(x, z),
+          const col = colAt(x, z),
             [ax, az] = away(x, z);
           let top = null;
           // Pushed out from the road until it clears it.
           for (let push = 0; push <= 3 && !top; push += 0.5, x += ax * 0.5, z += az * 0.5) {
             const g = gAt(x, z);
-            if (g === undefined) continue;
-            // Rows rise away from the road, from its own level where the ground falls away beside it.
-            const lift = Math.min(3, Math.max(0, roadLayerNear(x, z) - g));
-            const base = j == 0 ? g + lift * 0.5 : g + lift + j * (1 + 1.2 * h) - 0.5;
-            const model = j == 0 && r() < 0.25 ? 'Boulder' : 'BoulderBig';
-            if (!ridgeRock(model, x, base, z, col, j == 0 || r() < 0.5)) continue;
-            // Whatever is open under a raised rock is filled with rock.
-            for (let b = base - 2; b > g - 1; b -= 2) ridgeRock('BoulderBig', x, Math.max(g, b), z, col, true);
-            top = { x, z, base, tall: model == 'BoulderBig' ? 2.5 : 1.5 };
+            if (g !== undefined) top = stack(x, z, g, topAt(x, z, sp.d + push, g), col);
           }
           if (!top) continue;
-          // Behind the last row now and then a cliff, a spire or a mesa.
-          if (sp.last && j >= 1 && r() < 0.1) {
-            const g = gAt(top.x + ax * 3, top.z + az * 3);
-            if (g !== undefined) rock(r.pick(['Cliff', 'Cliff', 'RockSpire', 'Mesa']), top.x + ax * 3, g, top.z + az * 3, col, true);
-          }
+          const first = sp.d < EDGE + ROW;
+          // Now and then a cliff, a spire or a mesa standing in the wall.
+          if (!first && top.tall == 2 && r() < 0.035) rock(r.pick(['Cliff', 'Cliff', 'RockSpire', 'Mesa']), top.x, top.base, top.z, col, true);
           // On top: a dead tree, a pine or crystals, standing in the rock.
-          if (r() < 0.06) {
+          else if (r() < 0.06) {
             const what = snowy ? r.pick(['Crystals', 'Crystals', 'TreeDead', 'PineSmall']) : r.pick(['TreeDead', 'TreeDead', 'PineSmall', 'Pine', 'Crystals']);
             rock(what, top.x, top.base + top.tall - 0.5, top.z, what == 'Crystals' ? (snowy ? 2 : 1) : what == 'TreeDead' ? look.timber : (look.pine ?? 1), true, true);
           }
           // At the foot, by the road: a log, a small rock or tall grass.
-          if (j == 0 && r() < 0.08) {
+          if (first && r() < 0.08) {
             const what = r.pick(['Log', 'RockSmall', 'Rock', 'Tuft', 'Tuft']);
             putModel(what, what == 'Log' ? look.timber : what == 'Tuft' ? look.grass : col, true, top.x - ax * 2.5, top.z - az * 2.5, r.int(0, 3), 'at the foot of the rocks', 1, 3.5, 1);
           }
         }
-        // No way to see through: every column of the wall's first rows that is still open gets a rock, or a smaller
-        // one where a big one does not fit.
+        // No way to see through: every column of the wall's first rows that is still open gets a stack too, or a
+        // smaller rock where a big one does not fit.
         if (cover > 1)
           for (let gx = gx0 + 1; gx < gx1; gx++)
             for (let gz = gz0 + 1; gz < gz1; gz++) {
               const d = roadDist(gx + 0.5, gz + 0.5);
               if (d < 2.4 || d > 2.4 + ROW * 1.6 || rockCols.has(K2(gx, gz))) continue;
-              const g = gAt(gx, gz);
-              if (g === undefined) continue;
-              const lift = Math.min(3, Math.max(0, roadLayerNear(gx, gz) - g)),
-                col = colAt(gx, gz),
+              const col = colAt(gx, gz),
                 [ax, az] = away(gx + 0.5, gz + 0.5);
-              for (const [m, push] of [['BoulderBig', 0], ['BoulderBig', 1.5], ['Boulder', 0], ['Boulder', 1], ['Rocks', 0], ['Rock', 0]])
-                if (ridgeRock(m, gx + 0.5 + ax * push, g + lift * 0.5, gz + 0.5 + az * push, col, true)) break;
+              let done = false;
+              for (const push of [0, 1, 2]) {
+                const x = gx + 0.5 + ax * push,
+                  z = gz + 0.5 + az * push,
+                  g = gAt(x, z);
+                if (g !== undefined && stack(x, z, g, topAt(x, z, d + push, g), col)) {
+                  done = true;
+                  break;
+                }
+              }
+              const g = gAt(gx, gz);
+              if (!done && g !== undefined) for (const m of ['Boulder', 'Rocks', 'Rock']) if (ridgeRock(m, gx + 0.5, g, gz + 0.5, col, true)) break;
             }
       }
 
