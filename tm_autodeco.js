@@ -17,6 +17,11 @@
 //    each copy turned and coloured its own way: a landmark the route bends round, stands at the start and finish, a
 //    pair of flags at each checkpoint, groves round the outside of turns, chevrons before the sharp ones, a feature on
 //    the inside, lamps and a fence along straights, more along bare stretches and big shapes further out.
+// Preset 2 (style 'crags') walls the road in with boulders stacked right beside it all the way round, with cliffs
+// behind them and dead trees, crystals, logs and tall grass among them, and puts set pieces along the route: a tunnel
+// of blocks over a straight, a peak, a lighthouse or windmill on a mound, a crystal field, dead trees, a rock gate, an arch. With an area (a box of tiles picked
+// with the copy tool's two corners) only what falls inside it is added, and only the last decoration inside it is
+// replaced or removed, so a track can be decorated a part at a time, each part in its own theme.
 // Every Decorate is a new random layout. Scenery collides like any of our blocks, so a car that leaves the road hits
 // the trees and rocks. A decorated track is not bit-for-bit the same to drive: a block touching a deck's underside
 // moves the car by millionths of a unit and our blocks share one collision mesh, so an input-only replay recorded on
@@ -30,6 +35,7 @@
   // ==== engine ======================================================================================================
   function makeEngine(A, D) {
     const S = A.stock; // stock name -> id
+    const S0 = S; // (decorate's S is the line's samples)
     const STOCK_NAME = {};
     for (const n in S) STOCK_NAME[S[n]] = n;
     const BE = new Map(D.parts.map((p) => [p.i, p]));
@@ -566,10 +572,22 @@
     }
 
     // ==== decorating ==================================================================================================
-    // opts: {theme, amount: 0.5..1.6, seed, run: [{x,y,z,v}] world units, partial: the run did not finish,
-    //        island: 16 (higher road gets an island)}
+    // opts: {theme, style: 'classic' | 'crags', amount: 0.5..1.6, seed, run: [{x,y,z,v}] world units,
+    //        partial: the run did not finish, island: 16 (higher road gets an island),
+    //        area: {x0, x1, z0, z1} tiles, both ends included (only what stands in it is returned)}
+    // Whether a part stands in an area: by the middle of its tiles.
+    function inArea(p, a) {
+      if (!a) return true;
+      const ts = worldTiles(p);
+      let x = 0,
+        z = 0;
+      for (const t of ts) (x += t[0] + 0.5), (z += t[2] + 0.5);
+      (x /= ts.length), (z /= ts.length);
+      return x >= a.x0 && x < a.x1 + 1 && z >= a.z0 && z < a.z1 + 1;
+    }
     function decorate(parts, opts = {}) {
       const theme = THEMES[opts.theme] ?? THEMES.meadow;
+      const crags = opts.style == 'crags';
       const amount = opts.amount ?? 1;
       const r = rng(opts.seed ?? 1);
       const T = readTrack(parts);
@@ -1340,6 +1358,7 @@
       for (const p of out.slice(groundFrom)) for (const [x, y, z] of worldTiles(p)) groundTiles.add(K(x, y, z));
       const ground = (x, z, slopes) => groundTop.get(K2(x, z)) ?? (slopes ? slopeTop.get(K2(x, z)) : undefined) ?? (T.roadCols.has(K2(x, z)) || slopeTop.has(K2(x, z)) || roadLayerNear(x, z) > ISLAND ? undefined : 0);
       const placed = [];
+      const sceneryFrom = out.length;
       // Puts a copy of base with its middle at (x, z) on the ground there. Natural things (trees, rocks, plants) may
       // stand on a slope, sitting on its low side and sinking into the high side; built things need level ground.
       function put(natural, name, x, z, why, base) {
@@ -1519,6 +1538,13 @@
           putModel('Flag', look.cloth, false, x, z, facing(p.hx, p.hz), 'flag at a checkpoint', 1, 3, 1);
         }
       }
+      // Preset 2: the straights' lamps and fences first so they keep their place by the road, then the ridges; the
+      // groves stand further back, behind them.
+      const back = crags ? 4 : 0;
+      if (crags) {
+        for (const st of L.straights) straight(st);
+        cragPass();
+      }
       // 4. The turns: a grove round the outside (two along a long one), a verge of tall grass along the outside edge,
       // chevrons before the sharp ones, and one feature on the inside where there is room.
       for (const t of turnsBySize) {
@@ -1527,7 +1553,7 @@
         const size = Math.round(Math.max(3, Math.min(9, 3 + len * 0.12)) * amount);
         for (const f of len > 36 ? [0.25, 0.75] : [0.5]) {
           const p = S[Math.round(t.i0 + f * len)];
-          const [x, z, nx, nz] = outFrom(p, outside, 8 + r.int(0, 2));
+          const [x, z, nx, nz] = outFrom(p, outside, 8 + back + r.int(0, 2));
           if (!crowded(x, z, 10, 4)) grove(x, z, size, `a grove round the outside of the ${t.left ? 'left' : 'right'} turn`, -nx, -nz);
         }
         if (theme.verge)
@@ -1551,9 +1577,10 @@
       }
       // 5. Straights: lamps at an even spacing along one side, facing the road; a fence along the other, and on long
       // ones a line of the same tree behind it.
-      for (const st of L.straights) {
+      for (const st of crags ? [] : L.straights) straight(st);
+      function straight(st) {
         const len = st.i1 - st.i0;
-        if (len < 20) continue;
+        if (len < 20) return;
         const mid = S[Math.floor((st.i0 + st.i1) / 2)];
         const left = spaceOn(mid, true) >= spaceOn(mid, false);
         const step = Math.round(10 / Math.min(1.3, amount));
@@ -1584,7 +1611,7 @@
         const p = S[i];
         if (p.air || crowded(p.x, p.z, 16, 3)) continue;
         const left = spaceOn(p, true) >= spaceOn(p, false);
-        const [x, z, nx, nz] = outFrom(p, left, 8 + r.int(0, 3));
+        const [x, z, nx, nz] = outFrom(p, left, 8 + back + r.int(0, 3));
         grove(x, z, Math.round(4 * amount), 'a grove along a bare stretch', -nx, -nz);
       }
       if (amount >= 1)
@@ -1595,6 +1622,391 @@
           if (!crowded(x, z, 14, 4)) grove(x, z, Math.round(7 * amount), 'a wood further out', -nx, -nz);
         }
 
+      // ==== Preset 2: crags ==========================================================================================
+      // Boulders piled into ridges right beside the road on both sides, the way they are stacked by hand: each one on
+      // half steps, turned its own way, sunk into the ground and into its neighbours, in rows that rise away from the
+      // road. Ridges come and go along the route and change height and width; a cliff, spire or mesa stands behind
+      // the taller ones, dead trees, pines or crystals grow on top, logs, small rocks and tall grass lie at the foot.
+      // Rocks overlap our ground and each other, never the track, the driving room, the space over a road or any
+      // other object.
+      function cragPass() {
+        if (SCENERY.BoulderBig == null || S.length < 6) return;
+        const objTiles = new Set();
+        for (const p of out.slice(sceneryFrom)) for (const [x, y, z] of worldTiles(p)) objTiles.add(K(x, y, z));
+        const rockBlocked = (x, y, z) => {
+          const k = K(x, y, z);
+          if (blockedObj(k) || objTiles.has(k) || gap.has(k)) return true;
+          const col = T.roadCols.get(K2(x, z));
+          return !!col && y >= col[0] - 1;
+        };
+        const half = (v) => Math.round(v * 2) / 2;
+        // One piece with the middle of its tiles at (x, z) and its lowest tile at layer base.
+        const rock = (model, x, base, z, col, upright, keep) => {
+          const id = SCENERY[model];
+          if (id == null) return false;
+          const rot = r.int(0, 3),
+            axis = upright ? 0 : r.int(1, 5);
+          let x0 = Infinity,
+            x1 = -Infinity,
+            y0 = Infinity,
+            z0 = Infinity,
+            z1 = -Infinity;
+          for (const [tx, ty, tz] of tiles(id, rot, axis)) (x0 = Math.min(x0, tx)), (x1 = Math.max(x1, tx)), (y0 = Math.min(y0, ty)), (z0 = Math.min(z0, tz)), (z1 = Math.max(z1, tz));
+          const p = { id, x: half(x - (x0 + x1 + 1) / 2), y: half(base - y0), z: half(z - (z0 + z1 + 1) / 2), rot, axis, color: col };
+          const ts = worldTiles(p);
+          for (const [tx, ty, tz] of ts) if (ty < 0 || rockBlocked(tx, ty, tz)) return false;
+          add([p]);
+          if (keep) for (const [tx, ty, tz] of ts) objTiles.add(K(tx, ty, tz));
+          return true;
+        };
+        // A smooth random value 0..1 over the map, changing over about scale tiles.
+        const noise = (scale) => {
+          const ox = r() * 999,
+            oz = r() * 999,
+            salt = (r() * 4294967296) | 0;
+          const h = (i, j) => {
+            let v = Math.imul((Math.imul(i, 374761393) + Math.imul(j, 668265263)) ^ salt, 1274126177);
+            v = Math.imul(v ^ (v >>> 13), 1274126177);
+            return ((v ^ (v >>> 16)) >>> 0) / 4294967296;
+          };
+          const ease = (t) => t * t * (3 - 2 * t);
+          return (x, z) => {
+            const fx = x / scale + ox,
+              fz = z / scale + oz,
+              i = Math.floor(fx),
+              j = Math.floor(fz),
+              u = ease(fx - i),
+              w = ease(fz - j);
+            return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - w) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * w;
+          };
+        };
+        // Bare rock among the mossy ones, in patches.
+        const altRock = look.rock == 1 ? 0 : look.rock;
+        const snowy = look.rock == 2;
+        const have = noise(11),
+          wide = noise(16),
+          tall = noise(20),
+          tint = noise(26);
+        const colAt = (x, z) => (tint(x, z) > 0.74 ? altRock : look.rock);
+        const gAt = (x, z) => ground(Math.floor(x), Math.floor(z), true);
+        // Only Light leaves gaps in the wall; otherwise it runs all the way round the road.
+        const cover = amount < 0.8 ? 0.72 : 2,
+          rowsMax = amount < 0.8 ? 2 : amount > 1.2 ? 4 : 3,
+          EDGE = 1.6, // tiles from the road to the middle of the first row
+          ROW = 2.3;
+        const rockCols = new Set(); // columns a ridge rock stands in
+        const ridgeRock = (model, x, base, z, col, upright) => {
+          const n = out.length;
+          if (!rock(model, x, base, z, col, upright)) return false;
+          for (const [tx, , tz] of worldTiles(out[n])) rockCols.add(K2(tx, tz));
+          return true;
+        };
+        // The way out from the road at a spot.
+        const away = (x, z) => {
+          const dx = roadDist(x + 1.5, z) - roadDist(x - 1.5, z),
+            dz = roadDist(x, z + 1.5) - roadDist(x, z - 1.5),
+            l = Math.hypot(dx, dz) || 1;
+          return [dx / l, dz / l];
+        };
+
+        // ---- features: set pieces along the route, each kind once before any comes again ----
+        // In an area they go on the part of the route inside it.
+        const inZone = (p) => !opts.area || (p.x >= opts.area.x0 && p.x < opts.area.x1 + 1 && p.z >= opts.area.z0 && p.z < opts.area.z1 + 1);
+        const roomy = (p) => spaceOn(p, true) >= spaceOn(p, false);
+        // A heap of boulders round (x, z), levels high, its top in the middle. Returns the layer of its top.
+        const heap = (x, z, levels, col) => {
+          const g = gAt(x, z);
+          if (g === undefined) return null;
+          let top = null;
+          for (let k = 0; k < levels; k++) {
+            const R = (levels - 1 - k) * 1.7,
+              n = k == levels - 1 ? 1 : Math.max(3, Math.round(R * 2.2)),
+              a0 = r() * TAU;
+            for (let i = 0; i < n; i++) {
+              const a = a0 + (i / n) * TAU,
+                px = x + Math.cos(a) * R,
+                pz = z + Math.sin(a) * R,
+                gg = gAt(px, pz);
+              if (gg === undefined) continue;
+              if (ridgeRock('BoulderBig', px, Math.max(gg, g + k * 1.6 - (k ? 0.5 : 0)), pz, col, k == 0 || r() < 0.6) && k == levels - 1) top = g + k * 1.6 + 2;
+            }
+          }
+          return top;
+        };
+        // The two turns of a stock Block that stand it up as a wall one tile thick, across x and across z.
+        const wallTurn = (thinX) => {
+          for (let axis = 1; axis < 6; axis++)
+            for (let rot = 0; rot < 4; rot++) {
+              const ts = tiles(S0.Block, rot, axis),
+                span = (c) => Math.max(...ts.map((t) => t[c])) - Math.min(...ts.map((t) => t[c])) + 1;
+              if (span(1) == 4 && span(thinX ? 0 : 2) == 1 && span(thinX ? 2 : 0) == 4) return [rot, axis];
+            }
+          return null;
+        };
+        // A stock piece with the low corner of its tiles at (x, y, z).
+        const boxAt = (name, rot, axis, x, y, z, col) => {
+          const ts = tiles(S0[name], rot, axis),
+            m = (c) => Math.min(...ts.map((t) => t[c]));
+          return o(name, x - m(0), y - m(1), z - m(2), rot, axis, col);
+        };
+        const FEATURES = {
+          // A tunnel over a level straight: walls of blocks on edge either side, a flat roof and a raised middle with
+          // sloped ends, in the roofs' colour.
+          tunnel(i, loose) {
+            const p = S[i];
+            const alongX = Math.abs(p.hx) > (loose ? Math.abs(p.hz) : 0.97),
+              alongZ = !alongX && (loose || Math.abs(p.hz) > 0.97);
+            if (!alongX && !alongZ) return false;
+            const len = r() < 0.5 ? 8 : 12,
+              u0 = Math.round(alongX ? p.x : p.z) - len / 2,
+              c0 = Math.floor(alongX ? p.z : p.x),
+              col0 = T.roadCols.get(alongX ? K2(u0, c0) : K2(c0, u0));
+            if (!col0 || col0[0] != col0[1]) return false;
+            const deck = col0[0];
+            let e0 = Infinity,
+              e1 = -Infinity;
+            for (let u = u0; u < u0 + len; u++) {
+              const at = (c) => T.roadCols.get(alongX ? K2(u, c) : K2(c, u));
+              let a = c0,
+                b = c0;
+              if (!at(c0) || at(c0)[0] != deck || at(c0)[1] != deck) return false;
+              while (c0 - a < 12 && at(a - 1)) a--;
+              while (b - c0 < 12 && at(b + 1)) b++;
+              for (let c = a; c <= b; c++) if (at(c)[0] != deck || at(c)[1] != deck) return false;
+              (e0 = Math.min(e0, a)), (e1 = Math.max(e1, b));
+            }
+            if (e1 - e0 + 1 > 20) return false;
+            const wt = wallTurn(!alongX);
+            if (!wt) return false;
+            const colr = look.roof ?? C.DarkRed,
+              clear = (k) => blockedObj(k) || objTiles.has(k) || gap.has(k);
+            let ps = [];
+            // (u, c): along and across the road.
+            const at = (name, rot, axis, u, y, c) => ps.push(alongX ? boxAt(name, rot, axis, u, y, c, colr) : boxAt(name, rot, axis, c, y, u, colr));
+            // A wall at c: the nearest place beside the road where it stands clear, W a whole number of blocks.
+            const wall = (c) => {
+              const keep = ps;
+              ps = [];
+              for (let u = u0; u < u0 + len; u += 4) at('Block', wt[0], wt[1], u, deck, c);
+              const w = ps;
+              ps = keep;
+              return fits(w, clear) ? w : null;
+            };
+            let a0 = null,
+              a1 = null,
+              w0,
+              w1;
+            for (let c = e0 - 2; c >= e0 - 6 && a0 == null; c--) if ((w0 = wall(c))) a0 = c;
+            if (a0 == null) return false;
+            for (let c = e1 + 2; c <= e1 + 9 && a1 == null; c++) if ((c - a0 + 1) % 4 == 0 && (w1 = wall(c))) a1 = c;
+            if (a1 == null) return false;
+            const W = a1 - a0 + 1;
+            ps.push(...w0, ...w1);
+            for (let u = u0; u < u0 + len; u += 4) {
+              for (let c = a0; c < a0 + W; c += 4) {
+                at('Block', 0, 0, u, deck + 4, c);
+                const end = c == a0 ? -1 : c == a0 + W - 4 ? 1 : 0;
+                // The raised middle: its ends slope down to the roof (high side towards the middle).
+                if (!end) at('Block', 0, 0, u, deck + 5, c);
+                else at('BlockSlopeDown', alongX ? (end < 0 ? 0 : 2) : end < 0 ? 1 : 3, 0, u, deck + 5, c);
+              }
+            }
+            if (!fits(ps, clear)) return false;
+            add(ps);
+            for (const [x, y, z] of partsTiles(ps)) objTiles.add(K(x, y, z));
+            placed.push({ name: 'Tunnel', x: Math.round(p.x), z: Math.round(p.z), why: 'a tunnel over a straight' });
+            return true;
+          },
+          // A peak of stacked boulders with a cliff or spire on top and a few pines on its sides.
+          peak(i) {
+            const p = S[i],
+              [x, z] = outFrom(p, roomy(p), 9 + r.int(0, 3)),
+              levels = 4 + r.int(0, 2),
+              col = colAt(x, z),
+              top = heap(x, z, levels, col);
+            if (top == null) return false;
+            rock(r.pick(['Cliff', 'RockSpire', 'Mesa']), x, top - 1.5, z, col, true);
+            for (let k = 0; k < 4; k++) {
+              const a = r() * TAU,
+                d = 2.5 + r() * 3;
+              rock(r.pick(['PineSmall', 'Pine', 'TreeDead']), x + Math.cos(a) * d, top - 1 - d * 0.7, z + Math.sin(a) * d, look.pine ?? 1, true, true);
+            }
+            return true;
+          },
+          // A lighthouse on a mound of boulders.
+          lighthouse(i) {
+            const p = S[i],
+              [x, z] = outFrom(p, roomy(p), 6 + r.int(0, 2)),
+              top = heap(x, z, 2, colAt(x, z));
+            return top != null && rock('Lighthouse', x, top - 0.5, z, look.cloth, true, true);
+          },
+          // A windmill on a mound of boulders.
+          windmill(i) {
+            const p = S[i],
+              [x, z] = outFrom(p, roomy(p), 7 + r.int(0, 2)),
+              top = heap(x, z, 2, colAt(x, z));
+            return top != null && rock('Windmill', x, top - 0.5, z, look.roof, true, true);
+          },
+          // A field of crystals in one colour, growing out of the rocks.
+          crystals(i) {
+            const p = S[i],
+              left = roomy(p),
+              colr = snowy ? 2 : r.pick([1, 32, 33, 35, 36]);
+            let n = 0;
+            for (let k = 0; k < 9; k++) {
+              const [x, z] = outFrom(S[Math.max(0, Math.min(S.length - 1, i + r.int(-5, 5)))], left, 2 + r() * 6),
+                g = gAt(x, z);
+              if (g === undefined) continue;
+              ridgeRock(r.pick(['Boulder', 'BoulderBig']), x, g, z, colAt(x, z), true);
+              if (rock('Crystals', x + r() - 0.5, g + 0.5 + r.int(0, 2) * 0.5, z + r() - 0.5, colr, r() < 0.7, true)) n++;
+            }
+            return n >= 3;
+          },
+          // A stand of dead trees on the rocks, with fallen trunks.
+          deadwood(i) {
+            const p = S[i],
+              left = roomy(p);
+            let n = 0;
+            for (let k = 0; k < 8; k++) {
+              const [x, z] = outFrom(S[Math.max(0, Math.min(S.length - 1, i + r.int(-5, 5)))], left, 2.5 + r() * 6),
+                g = gAt(x, z);
+              if (g === undefined) continue;
+              const on = ridgeRock('BoulderBig', x, g, z, colAt(x, z), true);
+              if (rock(k % 4 == 3 ? 'Log' : 'TreeDead', x, g + (on ? 2 : 0), z, look.timber, true, true)) n++;
+            }
+            return n >= 3;
+          },
+          // A gate of rock: a spire either side of the road with boulders at its foot.
+          gate(i) {
+            const p = S[i];
+            let n = 0;
+            for (const left of [true, false]) {
+              const col = colAt(p.x, p.z);
+              for (let d = 1.5; d <= 4; d += 0.5) {
+                const [x, z] = outFrom(p, left, d),
+                  g = gAt(x, z);
+                if (g === undefined || !rock(r.pick(['RockSpire', 'RockSpire', 'Cliff']), x, g, z, col, true, true)) continue;
+                ridgeRock('Boulder', x + r() * 2 - 1, g, z + r() * 2 - 1, col, true);
+                n++;
+                break;
+              }
+            }
+            return n == 2;
+          },
+          // A rock arch standing in the ridge beside the road.
+          arch(i) {
+            const p = S[i],
+              [x, z] = outFrom(p, roomy(p), 5 + r.int(0, 2)),
+              g = gAt(x, z);
+            return g !== undefined && rock('RockArch', x, g, z, colAt(x, z), true, true);
+          },
+        };
+        {
+          const S0ok = S0.Block != null;
+          const stations = [];
+          const every = Math.max(10, Math.round(18 / amount));
+          for (let i = Math.round(every / 2); i < S.length - 3; i += every) if (!S[i].air && inZone(S[i])) stations.push(i);
+          // In a small area, at least a couple of tries.
+          if (stations.length < 2) for (let i = 3; i < S.length - 3; i += 5) if (!S[i].air && inZone(S[i]) && !stations.includes(i)) stations.push(i);
+          const kinds = Object.keys(FEATURES).filter((k) => k != 'tunnel' && (k != 'windmill' || !snowy));
+          let bag = [];
+          // The tunnel first, on the middle of a straight (the longest first), one or two a map.
+          if (S0ok) {
+            let tunnels = 0;
+            const want = S.length > 260 ? 2 : 1;
+            for (const st of [...L.straights].sort((a, b) => b.i1 - b.i0 - (a.i1 - a.i0))) {
+              if (tunnels >= want) break;
+              for (const f of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+                const i = Math.round(st.i0 + f * (st.i1 - st.i0));
+                if (S[i] && !S[i].air && inZone(S[i]) && FEATURES.tunnel(i)) {
+                  tunnels++;
+                  break;
+                }
+              }
+            }
+            // No straight took one: anywhere level along the line.
+            for (let i = 6; i < S.length - 6 && !tunnels; i++) if (!S[i].air && inZone(S[i]) && FEATURES.tunnel(i, true)) tunnels++;
+          }
+          for (const i of stations) {
+            if (placed.some((q) => q.name == 'Tunnel' && Math.hypot(q.x - S[i].x, q.z - S[i].z) < 10)) continue;
+            for (let tries = 0; tries < 3; tries++) {
+              if (!bag.length) bag = kinds.map((k) => [r(), k]).sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+              const k = bag.pop();
+              if (FEATURES[k](i)) {
+                placed.push({ name: k, x: Math.round(S[i].x), z: Math.round(S[i].z), why: 'a feature along the route' });
+                break;
+              }
+            }
+          }
+        }
+
+        // ---- the ridges: the band round every piece of road, on a 2-tile grid, the rows nearest the road first ----
+        const spots = [];
+        for (let gx = gx0 + 2; gx < gx1; gx += 2)
+          for (let gz = gz0 + 2; gz < gz1; gz += 2) {
+            const x = gx + r() * 1.4 - 0.7,
+              z = gz + r() * 1.4 - 0.7,
+              d = roadDist(x, z);
+            if (d < EDGE || d > EDGE + rowsMax * ROW + 1) continue;
+            const reach = EDGE + (0.5 + 0.5 * wide(x, z)) * rowsMax * ROW;
+            if (d > reach || have(x, z) > cover) continue;
+            spots.push({ x, z, d, last: d + ROW > reach });
+          }
+        spots.sort((a, b) => a.d - b.d);
+        for (const sp of spots) {
+          let { x, z } = sp;
+          const j = Math.floor((sp.d - EDGE) / ROW),
+            h = tall(x, z),
+            col = colAt(x, z),
+            [ax, az] = away(x, z);
+          let top = null;
+          // Pushed out from the road until it clears it.
+          for (let push = 0; push <= 3 && !top; push += 0.5, x += ax * 0.5, z += az * 0.5) {
+            const g = gAt(x, z);
+            if (g === undefined) continue;
+            // Rows rise away from the road, from its own level where the ground falls away beside it.
+            const lift = Math.min(3, Math.max(0, roadLayerNear(x, z) - g));
+            const base = j == 0 ? g + lift * 0.5 : g + lift + j * (1 + 1.2 * h) - 0.5;
+            const model = j == 0 && r() < 0.25 ? 'Boulder' : 'BoulderBig';
+            if (!ridgeRock(model, x, base, z, col, j == 0 || r() < 0.5)) continue;
+            // Whatever is open under a raised rock is filled with rock.
+            for (let b = base - 2; b > g - 1; b -= 2) ridgeRock('BoulderBig', x, Math.max(g, b), z, col, true);
+            top = { x, z, base, tall: model == 'BoulderBig' ? 2.5 : 1.5 };
+          }
+          if (!top) continue;
+          // Behind the last row now and then a cliff, a spire or a mesa.
+          if (sp.last && j >= 1 && r() < 0.1) {
+            const g = gAt(top.x + ax * 3, top.z + az * 3);
+            if (g !== undefined) rock(r.pick(['Cliff', 'Cliff', 'RockSpire', 'Mesa']), top.x + ax * 3, g, top.z + az * 3, col, true);
+          }
+          // On top: a dead tree, a pine or crystals, standing in the rock.
+          if (r() < 0.06) {
+            const what = snowy ? r.pick(['Crystals', 'Crystals', 'TreeDead', 'PineSmall']) : r.pick(['TreeDead', 'TreeDead', 'PineSmall', 'Pine', 'Crystals']);
+            rock(what, top.x, top.base + top.tall - 0.5, top.z, what == 'Crystals' ? (snowy ? 2 : 1) : what == 'TreeDead' ? look.timber : (look.pine ?? 1), true, true);
+          }
+          // At the foot, by the road: a log, a small rock or tall grass.
+          if (j == 0 && r() < 0.08) {
+            const what = r.pick(['Log', 'RockSmall', 'Rock', 'Tuft', 'Tuft']);
+            putModel(what, what == 'Log' ? look.timber : what == 'Tuft' ? look.grass : col, true, top.x - ax * 2.5, top.z - az * 2.5, r.int(0, 3), 'at the foot of the rocks', 1, 3.5, 1);
+          }
+        }
+        // No way to see through: every column of the wall's first rows that is still open gets a rock, or a smaller
+        // one where a big one does not fit.
+        if (cover > 1)
+          for (let gx = gx0 + 1; gx < gx1; gx++)
+            for (let gz = gz0 + 1; gz < gz1; gz++) {
+              const d = roadDist(gx + 0.5, gz + 0.5);
+              if (d < 2.4 || d > 2.4 + ROW * 1.6 || rockCols.has(K2(gx, gz))) continue;
+              const g = gAt(gx, gz);
+              if (g === undefined) continue;
+              const lift = Math.min(3, Math.max(0, roadLayerNear(gx, gz) - g)),
+                col = colAt(gx, gz),
+                [ax, az] = away(gx + 0.5, gz + 0.5);
+              for (const [m, push] of [['BoulderBig', 0], ['BoulderBig', 1.5], ['Boulder', 0], ['Boulder', 1], ['Rocks', 0], ['Rock', 0]])
+                if (ridgeRock(m, gx + 0.5 + ax * push, g + lift * 0.5, gz + 0.5 + az * push, col, true)) break;
+            }
+      }
+
       // Exact duplicates add nothing; drop them, and whatever the track has itself: what is returned here is what
       // Remove deletes later, so it must never name one of the track's own parts.
       const seenP = new Set(parts.map((p) => [p.id, p.x, p.y, p.z, p.rot || 0, p.axis || 0].join()));
@@ -1603,12 +2015,12 @@
         const k = [p.id, p.x, p.y, p.z, p.rot || 0, p.axis || 0].join();
         if (seenP.has(k)) continue;
         seenP.add(k);
-        add2.push(p);
+        if (inArea(p, opts.area)) add2.push(p);
       }
       return { add: add2, placed, stats: { parts: add2.length, line: runLine ? 'run' : 'road', turns: L.turns.length, straights: L.straights.length, ours: T.ours } };
     }
 
-    return { C, THEMES, objectsFor, rng, tiles, worldTiles, partsTiles, turnPart, turnAll, move, K, K2, isRoad, isStart, isCheck, isFinish, hasCollision, o, okColour, sR, readTrack, analyseLine, lineFromTrack, decorate };
+    return { C, THEMES, objectsFor, rng, tiles, worldTiles, partsTiles, turnPart, turnAll, move, K, K2, isRoad, isStart, isCheck, isFinish, hasCollision, o, okColour, sR, readTrack, analyseLine, lineFromTrack, decorate, inArea };
   }
 
   const engine = makeEngine(root.TM_AUTODECO, root.TM_DATA);
@@ -1616,8 +2028,10 @@
   if (typeof document == 'undefined') return;
 
   // ==== the editor's Auto deco tab ==================================================================================
-  // A tab beside Assets in the editor's top bar opens a small panel: theme and how much, then Decorate (the underbody
-  // is always built). With no finished Test run of this route Decorate asks first: Test run, or Decorate anyway.
+  // A tab beside Assets in the editor's top bar opens a small panel: theme, style (Preset 1, or Preset 2 with its rock
+  // ridges) and how much, the whole map or an area, then Decorate (the underbody is always built). An area is picked
+  // like a copy: the copy tool's two corners (tools/patch.js: __beAreaPicking, __beAreaPicked, __beAreaBox draws it).
+  // With an area, Decorate and Remove only touch the last decoration inside it. With no finished Test run of this route Decorate asks first: Test run, or Decorate anyway.
   // The decoration is one undo step; decorating again replaces the last one, and Remove takes it away.
   // Hooks (tools/patch.js): __beCupEditor (scene, refresh, commit), and TM.tools.bestLine for the driven line.
   const KEY = 'be-autodeco';
@@ -1637,7 +2051,15 @@
     },
   };
   const AMOUNTS = { light: ['Light', 0.55], normal: ['Normal', 1], lots: ['Lots', 1.5] };
-  let prefs = Object.assign({ theme: 'meadow', amount: 'normal', seed: 1 }, store.get(KEY) ?? {});
+  const STYLES = { classic: 'Preset 1', crags: 'Preset 2' };
+  let prefs = Object.assign({ theme: 'meadow', style: 'classic', amount: 'normal', seed: 1 }, store.get(KEY) ?? {});
+  if (!STYLES[prefs.style]) prefs.style = 'classic';
+  // Where to decorate: the whole map, or the picked box of tiles {x0, y0, z0, x1, y1, z1}. Forgotten with the editor.
+  let where = 'all',
+    area = null,
+    pickTimer = null,
+    hint = null;
+  const theArea = () => (where == 'area' ? area : null);
   let ui = null,
     css = null;
   const editor = () => self.__beCupEditor ?? null;
@@ -1677,7 +2099,8 @@
       if (!list.length) continue;
       const still = list.map(([id, x, y, z, rot, axis, color]) => ({ id, x, y, z, rot, axis, color })).filter((p) => have.has(dkey(p)));
       const share = still.length / list.length;
-      if (share >= 0.5 && share > bestShare) (best = still), (bestShare = share);
+      // Equal shares: the bigger one (an area's worth was taken out of the other, and undone).
+      if (share >= 0.5 && (share > bestShare || (share == bestShare && still.length > best.length))) (best = still), (bestShare = share);
     }
     return best;
   }
@@ -1751,12 +2174,16 @@
       if (!ui || editor()?.scene() !== scene) return;
       let res;
       const all = trackParts();
-      const old = lastDeco(all) ?? [];
+      // With an area only the last decoration inside it is replaced; the rest of it stays, as part of the track.
+      const zone = theArea();
+      const oldAll = lastDeco(all) ?? [];
+      const old = zone ? oldAll.filter((p) => engine.inArea(p, zone)) : oldAll;
+      const kept = zone ? oldAll.filter((p) => !engine.inArea(p, zone)) : [];
       const oldKeys = new Set(old.map(dkey));
       const own = all.filter((p) => !oldKeys.has(dkey(p)));
       const run = runHere();
       try {
-        res = engine.decorate(own, { theme: prefs.theme, amount: AMOUNTS[prefs.amount][1], seed: prefs.seed, run: run?.pts, partial: !!run && !run.finished });
+        res = engine.decorate(own, { theme: prefs.theme, style: prefs.style, area: zone ?? undefined, amount: AMOUNTS[prefs.amount][1], seed: prefs.seed, run: run?.pts, partial: !!run && !run.finished });
       } catch (e) {
         console.error('Auto deco:', e);
         return status('Auto deco failed: ' + e.message);
@@ -1779,9 +2206,9 @@
         ed.refresh();
       } catch {}
       ed.commit(removed, added);
-      keepDecos([added.map((p) => [p.id, p.x, p.y, p.z, p.rotation, p.rotationAxis, p.color]), ...lastDecos().slice(0, 1)]);
+      keepDecos([[...kept.map((p) => [p.id, p.x, p.y, p.z, p.rot, p.axis, p.color]), ...added.map((p) => [p.id, p.x, p.y, p.z, p.rotation, p.rotationAxis, p.color])], ...lastDecos().slice(0, 1)]);
       const line = !run ? 'Guessed the route, so check the jumps and corners.' : run.finished ? 'Fitted to your best test run.' : "Kept clear of the run that didn't finish and guessed the rest.";
-      status(res.message ?? `Added ${added.length} parts${removed.length ? `, replacing the last decoration` : ''}. ${line} Undo takes it all back.`);
+      status(res.message ?? `Added ${added.length} parts${zone ? ' in the area' : ''}${removed.length ? `, replacing the last decoration${zone ? ' there' : ''}` : ''}. ${line} Undo takes it all back.`);
       refresh();
     }, 30);
   }
@@ -1790,8 +2217,14 @@
     const ed = editor(),
       scene = ed?.scene();
     if (!scene) return;
-    const old = lastDeco(trackParts());
-    if (!old) return status('Nothing from Auto deco to remove in this track.');
+    const zone = theArea();
+    const oldAll = lastDeco(trackParts());
+    if (!oldAll) return status('Nothing from Auto deco to remove in this track.');
+    const old = zone ? oldAll.filter((p) => engine.inArea(p, zone)) : oldAll;
+    if (!old.length) return status('Nothing from Auto deco in the area.');
+    const row = (p) => [p.id, p.x, p.y, p.z, p.rot, p.axis, p.color];
+    // What is left of it stays the decoration; the whole of it is kept behind that for an undo.
+    if (zone) keepDecos([oldAll.filter((p) => !engine.inArea(p, zone)).map(row), oldAll.map(row)]);
     const removed = [];
     for (const p of old)
       try {
@@ -1802,9 +2235,62 @@
       ed.refresh();
     } catch {}
     ed.commit(removed, []);
-    status(`Removed ${removed.length} parts. Undo puts them back.`);
+    status(`Removed ${removed.length} parts${zone ? ' in the area' : ''}. Undo puts them back.`);
     refresh();
   }
+
+  // ---- the area ----
+  // Picked with the copy tool: one corner, then the opposite one. Only its sides matter; it reaches every layer.
+  function showArea() {
+    try {
+      self.__beAreaBox?.(theArea());
+    } catch (e) {
+      console.warn('Auto deco:', e);
+    }
+  }
+  function pickArea() {
+    const E = self.__beAssetEditor;
+    if (!E || !ui) return;
+    stopPick(false);
+    self.__beAreaPicking = true;
+    ask(null);
+    ui.panel.hidden = true;
+    E.select();
+    hint = document.createElement('div');
+    hint.className = 'be-ad-hint';
+    const text = document.createElement('span');
+    text.textContent = 'Pick the area to decorate: click one corner, then the opposite corner.';
+    hint.append(text, btn('Cancel', '', () => stopPick(true)));
+    (document.querySelector('#ui') ?? document.body).appendChild(hint);
+    // Escape (or another tool) ends the copy tool's selection without a pick.
+    pickTimer = setInterval(() => {
+      if (self.__beAreaPicking && !E.selecting()) stopPick(true);
+    }, 150);
+    refresh();
+  }
+  function stopPick(cancelled) {
+    clearInterval(pickTimer);
+    pickTimer = null;
+    if (self.__beAreaPicking && cancelled) self.__beAssetEditor?.cancel();
+    self.__beAreaPicking = false;
+    hint?.remove();
+    hint = null;
+    if (cancelled && ui) {
+      if (!area) where = 'all';
+      ui.panel.hidden = false;
+      refresh();
+    }
+  }
+  self.__beAreaPicked = (box) => {
+    stopPick(false);
+    area = box;
+    where = 'area';
+    if (ui) {
+      ui.panel.hidden = false;
+      status('');
+      refresh();
+    }
+  };
 
   const save = () => store.set(KEY, prefs);
 
@@ -1829,6 +2315,10 @@
 .be-ad-panel .be-ad-foot > .button { padding: 5px 18px; font-size: 20px; white-space: nowrap; }
 .be-ad-panel .be-ad-foot > .button.primary { box-shadow: inset 0 -3px 0 #7272c2; }
 .be-ad-panel > .be-ad-ask > p { margin: 12px 0 0 0; font-size: 19px; line-height: 1.35; white-space: normal; }
+.be-ad-panel > .be-ad-row > .button { margin: 0; padding: 4px 14px; font-size: 19px; white-space: nowrap; }
+.be-ad-hint { position: absolute; left: 50%; top: 130px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 40px); padding: 8px 10px 8px 18px;
+  color: var(--text-color); background-color: var(--surface-color); pointer-events: auto; font-size: 20px; }
+.be-ad-hint > .button { margin: 0; padding: 4px 14px; font-size: 19px; }
 .be-ad-panel > .be-ad-route, .be-ad-panel > .be-ad-status { margin: 8px 0 0 0; font-size: 17px; line-height: 1.35; opacity: 0.85; white-space: normal; }
 `;
     document.head.appendChild(css);
@@ -1896,6 +2386,18 @@
     h1.className = 'be-ad-h';
     h1.textContent = 'Look';
     const themes = seg(Object.fromEntries(Object.entries(engine.THEMES).map(([k, t]) => [k, t.label])), () => prefs.theme, (k) => (prefs.theme = k));
+    const styles = seg(STYLES, () => prefs.style, (k) => (prefs.style = k));
+    styles.title = 'Preset 1: groves, hills and scenery placed along the route. Preset 2: the same with ridges of stacked boulders along both sides of the road';
+    const wheres = seg({ all: 'Whole map', area: 'An area' }, () => where, (k) => {
+      where = k;
+      if (k == 'area' && !area) pickArea();
+    });
+    const areaText = document.createElement('span');
+    const areaRow = row('', btn('Select area', '', pickArea, 'Pick the area again: click one corner, then the opposite corner'));
+    areaRow.firstChild.replaceWith(areaText);
+    const h3 = document.createElement('div');
+    h3.className = 'be-ad-h';
+    h3.textContent = 'Where';
     const amounts = seg(Object.fromEntries(Object.entries(AMOUNTS).map(([k, [l]]) => [k, l])), () => prefs.amount, (k) => (prefs.amount = k));
     const h2 = document.createElement('div');
     h2.className = 'be-ad-h';
@@ -1909,6 +2411,7 @@
     const removeBtn = btn('Remove', '', remove, 'Take the last decoration away (one undo step)');
     const go = btn('Decorate', 'primary', askOrDecorate, 'Decorate the track. Every press makes a new random layout and replaces the last decoration');
     foot.append(removeBtn, go);
+    removeBtn.title = 'Take the last decoration away, or what of it is in the area (one undo step)';
     // The question, in the buttons' place.
     const askBox = document.createElement('div');
     askBox.className = 'be-ad-ask';
@@ -1922,11 +2425,12 @@
       btn('Test run', 'primary', testRun, 'Start a Test run: drive to the finish, then press Decorate'),
     );
     askBox.append(askText, askFoot);
-    panel.append(title, h1, row('Theme', themes), row('Amount', amounts), h2, route, foot, askBox, statusEl);
+    panel.append(title, h1, row('Theme', themes), row('Style', styles), row('Amount', amounts), h3, row('Decorate', wheres), areaRow, h2, route, foot, askBox, statusEl);
     box.append(tabWrap, panel);
     anchor.after(box);
+    panel.addEventListener('pointerenter', () => refresh()); // undo and redo change what Remove can do
     for (const ev of ['mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'wheel', 'keydown', 'keyup', 'contextmenu']) box.addEventListener(ev, (e) => e.stopPropagation());
-    return { box, tab, panel, themes, amounts, route, statusEl, removeBtn, foot, askBox, askText, asking: null };
+    return { box, tab, panel, themes, styles, wheres, areaRow, areaText, amounts, route, statusEl, removeBtn, go, foot, askBox, askText, asking: null };
   }
 
   function status(text) {
@@ -1938,6 +2442,11 @@
     ui.tab.classList.toggle('open', !ui.panel.hidden);
     ui.themes.sync();
     ui.amounts.sync();
+    ui.styles.sync();
+    ui.wheres.sync();
+    ui.areaRow.hidden = where != 'area';
+    ui.areaText.textContent = area ? `${area.x1 - area.x0 + 1} x ${area.z1 - area.z0 + 1} tiles` : 'No area picked';
+    showArea();
     if (ui.panel.hidden) return;
     const run = runHere();
     ui.route.textContent = !run
@@ -1946,15 +2455,22 @@
         ? 'Uses your best test run: nothing goes where you drove or flew.'
         : "Your test run didn't reach the finish.";
     ui.removeBtn.disabled = !lastDeco(trackParts());
+    ui.go.disabled = where == 'area' && !area;
   }
 
   function open() {
     wantedRun = working = false;
     testRoute = null;
+    where = 'all';
+    area = null;
     ui = makeUI();
     refresh();
   }
   function close() {
+    stopPick(false);
+    try {
+      self.__beAreaBox?.(null);
+    } catch {}
     ui?.box.remove();
     ui = null;
   }
@@ -1972,6 +2488,10 @@
         testRoute = null;
         console.warn('Auto deco:', err);
       }
+      try {
+        stopPick(false);
+        self.__beAreaBox?.(null); // not in the way while driving; refresh() draws it again
+      } catch {}
       return s.apply(this, arguments);
     };
     tools.testEnd = function () {

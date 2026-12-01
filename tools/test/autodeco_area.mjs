@@ -1,0 +1,62 @@
+// Auto deco in an area, Preset 2: picks an area with two clicks, decorates it twice, a second area in another theme,
+// Remove in the area and on the whole map, a cancelled pick. node tools/test/autodeco_area.mjs <code file> <screenshot prefix>
+import { openEditor } from './lib.mjs';
+import fs from 'node:fs';
+const [file, out] = process.argv.slice(2);
+const code = fs.readFileSync(file, 'utf8').trim();
+const c = await openEditor(+(process.env.CDPPORT||9372), 1400, 860);
+await c.evaluate(`(()=>{window.__errs=[];window.addEventListener('error',e=>window.__errs.push(String(e.message)));const w=console.warn;console.warn=(...a)=>{if(/Auto deco/.test(String(a[0])))window.__errs.push(a.map(String).join(' '));w(...a)};return 1})()`);
+await c.clickText('Load'); await c.sleep(1200); await c.clickText('Import'); await c.sleep(1000);
+await c.evaluate(`(()=>{const a=[...document.querySelectorAll('textarea')].find(x=>x.offsetParent);const s=Object.getOwnPropertyDescriptor(a.constructor.prototype,'value').set;s.call(a,${JSON.stringify(code)});a.dispatchEvent(new Event('input',{bubbles:true}));return 1})()`);
+await c.sleep(400); await c.clickText('Import'); await c.sleep(7000);
+await c.evaluate(`self.__beCupView([360,1000,420,360,480,230])`); await c.sleep(1500);
+const count = () => c.evaluate(`(()=>{let n=0;self.__beCupEditor.scene().getTrackData().forEachPart(()=>n++);return n})()`);
+const parts = () => c.evaluate(`(()=>{const o=[];self.__beCupEditor.scene().getTrackData().forEachPart((x,y,z,id,rot,axis,color)=>o.push([id,x,y,z,rot,axis,color].join()));return o})()`);
+const ad = (sel, text) => c.evaluate(`(()=>{document.querySelector('.be-ad-panel')?.dispatchEvent(new PointerEvent('pointerenter'));const b=[...document.querySelectorAll(${JSON.stringify(sel)})].find(b=>b.offsetParent&&b.textContent==${JSON.stringify(text)});if(b)b.click();return !!b})()`);
+const status = () => c.evaluate(`document.querySelector('.be-ad-status')?.textContent`);
+const click = async (x, y) => { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) { await c.send('Input.dispatchMouseEvent', { type, x, y, button: type == 'mouseMoved' ? 'none' : 'left', buttons: type == 'mousePressed' ? 1 : 0, clickCount: type == 'mouseMoved' ? 0 : 1 }); await c.sleep(120); } };
+const state = () => c.evaluate(`JSON.stringify({panel:!document.querySelector('.be-ad-panel').hidden,hint:!!document.querySelector('.be-ad-hint'),area:document.querySelector('.be-ad-row[hidden]')?null:[...document.querySelectorAll('.be-ad-row')].map(r=>r.firstChild.textContent).join('|'),mesh:!!(self.__beAreaMesh&&self.__beAreaMesh.parent),picking:!!self.__beAreaPicking,on:[...document.querySelectorAll('.be-ad-seg > .button.on')].map(b=>b.textContent)})`);
+const decorate = async () => { await ad('.be-ad-foot > .button', 'Decorate'); await c.sleep(300); await ad('.be-ad-ask .button', 'Decorate anyway'); await c.sleep(200); await c.waitFor(`/^(Added|Auto deco failed|No road)/.test(document.querySelector('.be-ad-status')?.textContent||'')`, 90000); await c.sleep(600); return status(); };
+const inside = async (before) => c.evaluate(`(()=>{const E=self.TM.autodeco.engine;const had=new Set(${JSON.stringify(before)});let inn=0,outn=0;const m=self.__beAreaMesh;const a={x0:Math.round((m.position.x-m.scale.x/2)/5),x1:Math.round((m.position.x+m.scale.x/2)/5)-1,z0:Math.round((m.position.z-m.scale.z/2)/5),z1:Math.round((m.position.z+m.scale.z/2)/5)-1};self.__beCupEditor.scene().getTrackData().forEachPart((x,y,z,id,rot,axis,color)=>{if(had.has([id,x,y,z,rot,axis,color].join()))return;E.inArea({id,x,y,z,rot,axis},a)?inn++:outn++});return JSON.stringify({a,inn,outn})})()`);
+
+const n0 = await count(), p0 = await parts();
+console.log('track parts', n0);
+await ad('.be-ad-tab > .button', 'Auto deco'); await c.sleep(300);
+await ad('.be-ad-seg > .button', 'Preset 2'); await ad('.be-ad-seg > .button', 'Meadow');
+await ad('.be-ad-seg > .button', 'An area'); await c.sleep(500);
+console.log('picking', await state());
+await c.shot(out + 'pick.png');
+await click(520, 330); await c.sleep(300); await click(760, 520); await c.sleep(700);
+console.log('picked', await state());
+console.log('area 1:', await decorate(), 'parts', await count(), await inside(p0));
+await c.shot(out + 'area1.png');
+const n1 = await count();
+console.log('again :', await decorate(), 'parts', await count(), await inside(p0));
+const n1b = await count(), p1 = await parts();
+// a second area, in winter
+await ad('.be-ad-seg > .button', 'Winter');
+await ad('.be-ad-row > .button', 'Select area'); await c.sleep(500);
+await click(300, 300); await c.sleep(300); await click(500, 560); await c.sleep(700);
+console.log('picked 2', await state());
+console.log('area 2:', await decorate(), 'parts', await count(), await inside(p1));
+const n2 = await count();
+const still = await c.evaluate(`(()=>{const now=new Set();self.__beCupEditor.scene().getTrackData().forEachPart((x,y,z,id,rot,axis,color)=>now.add([id,x,y,z,rot,axis,color].join()));return ${JSON.stringify(p1)}.filter(k=>!now.has(k)).length})()`);
+console.log('parts of area 1 + track lost by area 2:', still);
+await c.evaluate(`document.querySelector('.be-ad-tab > .button').click()`); await c.sleep(1500); await c.shot(out + 'area2.png');
+await c.evaluate(`self.__beCupView([150,620,420,200,490,230])`); await c.sleep(2000); await c.shot(out + 'area2b.png');
+await c.evaluate(`document.querySelector('.be-ad-tab > .button').click()`); await c.sleep(300);
+await ad('.be-ad-foot > .button', 'Remove'); await c.sleep(1200);
+console.log('remove in area 2:', await status(), 'parts', await count(), '(after area 1:', n1b + ')');
+await ad('.be-ad-seg > .button', 'Whole map'); await c.sleep(300);
+console.log('whole', await state());
+await ad('.be-ad-foot > .button', 'Remove'); await c.sleep(1200);
+console.log('remove whole:', await status(), 'parts', await count(), '(track:', n0 + ')');
+const undo = () => c.evaluate(`(()=>{document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',code:'KeyZ',ctrlKey:true,bubbles:true}));window.dispatchEvent(new KeyboardEvent('keydown',{key:'z',code:'KeyZ',ctrlKey:true,bubbles:true}));return 1})()`);
+await undo(); await c.sleep(1200); console.log('undo 1 parts', await count(), '(expect', n1b + ')');
+await ad('.be-ad-foot > .button', 'Remove'); await c.sleep(1200);
+console.log('remove whole after undo:', await status(), 'parts', await count(), '(track:', n0 + ')');
+// cancel a pick
+await ad('.be-ad-seg > .button', 'An area'); await c.sleep(300); console.log('area again', await state());
+await ad('.be-ad-row > .button', 'Select area'); await c.sleep(400); await ad('.be-ad-hint > .button', 'Cancel'); await c.sleep(400); console.log('cancelled', await state());
+console.log('errors', await c.evaluate('JSON.stringify(window.__errs)'));
+await c.close(); process.exit(0);

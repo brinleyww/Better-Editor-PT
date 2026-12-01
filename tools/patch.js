@@ -789,6 +789,39 @@ apply('112.bundle.js', [
   // Lock cursor (nsws_cursor_lock.js): a locked mouse turns the camera and builds at the middle of the screen.
   ["cursor lock: build at the middle of the screen", "              (null != (0, i.gn)(this, sn, \"f\")\n                ? ((0, i.gn)(this, Ve, \"f\").setFromCamera(\n                    (0, i.gn)(this, sn, \"f\"),", "              // With the cursor locked the pointer is the middle of the screen.\n              (self.__beCursorLock?.locked() || null != (0, i.gn)(this, sn, \"f\")\n                ? ((0, i.gn)(this, Ve, \"f\").setFromCamera(\n                    self.__beCursorLock?.locked() ? new w.I9Y(0, 0) : (0, i.gn)(this, sn, \"f\"),"],
   ["cursor lock: camera still during a test", "        disable() {\n          ((0, i.GG)(this, ae, !1, \"f\"),", "        disable() {\n          ((0, i.GG)(this, ae, !1, \"f\"),\n            // update() stops during a test, and a locked cursor would keep turning this camera.\n            ((0, i.gn)(this, De, \"f\").enabled = !1),"],
+  // tm_autodeco.js (decorating an area): the copy tool's two corners pick the area's box instead of copying what is in
+  // it (an empty box counts too), and the picked area stays drawn in the editor as a see-through box.
+  [
+    'auto deco: area picked',
+    '            (0, i.gn)(this, dn, "f") && ((t -= 2), (n -= 2), (s += 1), (a += 1)));\n          const h = (0, i.gn)(this, jt, "f").getPartsWithin(t, e, n, s, o, a);',
+    '            (0, i.gn)(this, dn, "f") && ((t -= 2), (n -= 2), (s += 1), (a += 1)));\n          if (self.__beAreaPicking) return void self.__beAreaPicked?.({ x0: t, y0: e, z0: n, x1: s, y1: o, z1: a });\n          const h = (0, i.gn)(this, jt, "f").getPartsWithin(t, e, n, s, o, a);',
+  ],
+  [
+    'auto deco: area box',
+    '            (self.__beAssetEditor = {',
+    `            (self.__beAreaBox = (b) => {
+              const sc = (0, i.gn)(this, Zt, "f").scene;
+              let m = self.__beAreaMesh;
+              if (m && (!b || m.parent !== sc)) {
+                m.parent?.remove(m);
+                for (const o of [m, ...m.children]) (o.geometry.dispose(), o.material.dispose());
+                m = self.__beAreaMesh = null;
+              }
+              if (!b) return;
+              if (!m) {
+                m = self.__beAreaMesh = new w.eaF(
+                  new w.iNn(1, 1, 1),
+                  new w.V9B({ color: 0x7dffa8, transparent: !0, opacity: 0.14, depthWrite: !1 }),
+                );
+                m.add(new w.eaF(new w.iNn(1, 1, 1), new w.V9B({ color: 0x7dffa8, wireframe: !0 })));
+                m.renderOrder = 4;
+                sc.add(m);
+              }
+              (m.position.set(((b.x0 + b.x1 + 1) / 2) * W.A.partSize, ((b.y0 + b.y1 + 1) / 2) * W.A.partSize, ((b.z0 + b.z1 + 1) / 2) * W.A.partSize),
+                m.scale.set((b.x1 - b.x0 + 1) * W.A.partSize, (b.y1 - b.y0 + 1) * W.A.partSize, (b.z1 - b.z0 + 1) * W.A.partSize));
+            }),
+            (self.__beAssetEditor = {`,
+  ],
 ]);
 
 // The worker keeps its own copy of the part table and track reader, under different minified names.

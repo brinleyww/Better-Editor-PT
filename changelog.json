@@ -1,5 +1,14 @@
 [
     {
+        "id": 22,
+        "version": "35.8",
+        "changes": [
+            "Auto deco has a second style, Preset 2: boulders stacked into walls all the way round the road, with a tunnel, peaks, crystal fields, dead trees, rock gates, arches and a lighthouse or windmill along the route",
+            "Auto deco can decorate one area at a time: choose An area and click two corners like the copy tool, so each part of a track can get its own theme",
+            "With an area picked, Decorate and Remove only change the decoration inside it"
+        ]
+    },
+    {
         "id": 21,
         "version": "35.7",
         "changes": [

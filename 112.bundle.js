@@ -1484,6 +1484,7 @@
             e > o && ([e, o] = [o, e]),
             n > a && ([n, a] = [a, n]),
             (0, i.gn)(this, dn, "f") && ((t -= 2), (n -= 2), (s += 1), (a += 1)));
+          if (self.__beAreaPicking) return void self.__beAreaPicked?.({ x0: t, y0: e, z0: n, x1: s, y1: o, z1: a });
           const h = (0, i.gn)(this, jt, "f").getPartsWithin(t, e, n, s, o, a);
           if (0 == h.length) return void (self.__beAssetPicking && self.__beAssetPicked(null));
           if (r) {
@@ -3667,6 +3668,27 @@
                   ((0, i.gn)(this, fe, "f").disabled = 0 == (0, i.gn)(this, bn, "f").length)),
                   (0, i.gn)(this, Kt, "m", ii).call(this));
               },
+            }),
+            (self.__beAreaBox = (b) => {
+              const sc = (0, i.gn)(this, Zt, "f").scene;
+              let m = self.__beAreaMesh;
+              if (m && (!b || m.parent !== sc)) {
+                m.parent?.remove(m);
+                for (const o of [m, ...m.children]) (o.geometry.dispose(), o.material.dispose());
+                m = self.__beAreaMesh = null;
+              }
+              if (!b) return;
+              if (!m) {
+                m = self.__beAreaMesh = new w.eaF(
+                  new w.iNn(1, 1, 1),
+                  new w.V9B({ color: 0x7dffa8, transparent: !0, opacity: 0.14, depthWrite: !1 }),
+                );
+                m.add(new w.eaF(new w.iNn(1, 1, 1), new w.V9B({ color: 0x7dffa8, wireframe: !0 })));
+                m.renderOrder = 4;
+                sc.add(m);
+              }
+              (m.position.set(((b.x0 + b.x1 + 1) / 2) * W.A.partSize, ((b.y0 + b.y1 + 1) / 2) * W.A.partSize, ((b.z0 + b.z1 + 1) / 2) * W.A.partSize),
+                m.scale.set((b.x1 - b.x0 + 1) * W.A.partSize, (b.y1 - b.y0 + 1) * W.A.partSize, (b.z1 - b.z0 + 1) * W.A.partSize));
             }),
             (self.__beAssetEditor = {
               select: () => {
