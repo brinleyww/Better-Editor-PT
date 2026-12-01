@@ -4,7 +4,7 @@
 // surface they drive as are the kit's.
 const fs = require('fs');
 const path = require('path');
-const { Mesh, sub, cross, dot, len } = require('./geom');
+const { Mesh, sub, cross, dot, len, rasterTiles, patch } = require('./geom');
 
 // The stock blocks' menu layout (tab, heading, [[enum name, label]]) is the Road browser's, in tm_menu.js.
 function roadLayout() {
@@ -288,6 +288,116 @@ const SOLIDS = (() => {
   return out;
 })();
 
+// What goes under the platform slopes (catalog.js, gentle and steep): a solid fill and a pillar for each slope piece,
+// in the block look. Like the stock pillars for slopes they sit one layer below the piece they hold up (same spot,
+// same rotation) and reach up into its layer to the deck's underside, so they claim no tile the slope claims and
+// placing one never replaces it. The tops stop 0.02 short of the deck.
+const UNDERS = (() => {
+  const out = [],
+    DECK = 0.21,
+    GAP = 0.02,
+    cells = (ranges) => {
+      const set = new Set();
+      for (const [a, b] of ranges) for (let z = a[2]; z <= b[2]; z++) set.add(a[0] + ',' + a[1] + ',' + z);
+      return set;
+    },
+    ranges = (set) => {
+      const byCol = new Map();
+      for (const c of set) {
+        const [x, y, z] = c.split(',').map(Number),
+          k = x + ',' + y;
+        if (!byCol.has(k)) byCol.set(k, []);
+        byCol.get(k).push(z);
+      }
+      const res = [];
+      for (const [k, zs] of [...byCol.entries()].sort()) {
+        const [x, y] = k.split(',').map(Number);
+        zs.sort((a, b) => a - b);
+        let s = zs[0],
+          p = zs[0];
+        for (let i = 1; i <= zs.length; i++) {
+          if (zs[i] == p + 1) {
+            p = zs[i];
+            continue;
+          }
+          res.push([[x, y, s], [x, y, p]]);
+          s = p = zs[i];
+        }
+      }
+      return res;
+    },
+    meshOf = (tris) => {
+      const m = new Mesh();
+      for (const [, a, b, c] of tris) m.tri('BlockSurface', a, b, c);
+      return m;
+    };
+  // under(x, z): the deck's underside over the slope piece's own floor. z0: the piece's far end (it starts at z = 10).
+  // slab: the deck is a patch DECK thick along its normal (the corners, as catalog.js draws them) instead of straight
+  // down (the swept pieces), so its underside is read off that patch's own triangles.
+  const put = (grade, key, label, under, z0, zs, xs, slab) => {
+    const sub = 'Under ' + grade.toLowerCase() + ' slopes',
+      low = [];
+    if (slab) {
+      const m = new Mesh();
+      patch(m, (u, v) => [-10 + 20 * u, DECK + under(-10 + 20 * u, -10 + 20 * v), -10 + 20 * v], 10, 10, { mat: 'Top', under: 'Under', want: () => [0, 1, 0] });
+      const l = m.byMat.get('Under');
+      for (let i = 0; i < l.length; i += 3) low.push([l[i], l[i + 1], l[i + 2]]);
+    }
+    const top = (x, z) => {
+      let y = Infinity;
+      for (const [a, b, c] of low) {
+        const d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+        if (Math.abs(d) < 1e-9) continue;
+        const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / d,
+          v = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / d;
+        if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+        y = Math.min(y, u * a[1] + v * b[1] + (1 - u - v) * c[1]);
+      }
+      // Off the patch's underside (its rim is pulled in a little): the slope's own height, less the slab.
+      if (y == Infinity) y = under(x, z) - (slab ? DECK * 0.5 : 0);
+      return 5 + y - GAP;
+    };
+    // The tiles the slope piece itself claims, seen from one layer down: both faces of its deck.
+    const deck = new Mesh(),
+      gx = steps(-10, 10, 8),
+      gz = steps(z0, 10, Math.round((10 - z0) / 2.5));
+    for (const dy of [0, DECK])
+      for (let i = 0; i + 1 < gx.length; i++)
+        for (let j = 0; j + 1 < gz.length; j++) {
+          const P = (x, z) => [x, 5 + under(x, z) + dy, z],
+            [a, b, c, d] = [P(gx[i], gz[j]), P(gx[i + 1], gz[j]), P(gx[i + 1], gz[j + 1]), P(gx[i], gz[j + 1])];
+          deck.tri('BlockSurface', a, b, c);
+          deck.tri('BlockSurface', a, c, d);
+        }
+    const taken = cells(rasterTiles(deck)),
+      add = (name, lab, tris) => {
+        const own = cells(rasterTiles(meshOf(tris)));
+        for (const c of taken) own.delete(c);
+        out.push({ name: 'Plat' + name + grade + key, label: lab + ' under ' + grade.toLowerCase() + ' ' + label, heading: sub, tris, tiles: ranges(own) });
+      };
+    add('Fill', 'Fill', solidTris(top, xs, zs));
+    // One pillar, 3 x 3, under the middle of each tile of the piece.
+    const pillar = [];
+    for (let c = 0; c > z0; c -= 20) pillar.push(...solidTris(top, slab ? steps(-1.5, 1.5, 2) : [-1.5, 1.5], steps(c - 1.5, c + 1.5, 2)));
+    add('Pillar', 'Pillar', pillar);
+  };
+  const fine = steps(-10, 10, 16),
+    L = 40;
+  for (const [grade, g] of [['Gentle', 0.25], ['Steep', 1]]) {
+    const rise = g * 20,
+      a = (x) => ((x + 10) / 20) * rise,
+      b = (z) => ((z + 10) / 20) * rise;
+    put(grade, 'Start', 'slope, start', (x, z) => (g * (10 - z) ** 2) / (2 * L), -30, steps(-30, 10, 16), [-10, 10]);
+    put(grade, 'Straight', 'slope', (x, z) => g * (10 - z), -10, [-10, 10], [-10, 10]);
+    put(grade, 'End', 'slope, end', (x, z) => g * (10 - z) - (g * (10 - z) ** 2) / (2 * L), -30, steps(-30, 10, 16), [-10, 10]);
+    put(grade, 'Outer', 'slope, outer corner', (x, z) => Math.min(a(x), b(z)), -10, fine, fine, true);
+    put(grade, 'Inner', 'slope, inner corner', (x, z) => Math.max(a(x), b(z)), -10, fine, fine, true);
+    put(grade, 'Cone', 'slope, rounded outer', (x, z) => Math.max(0, 1 - Math.hypot(10 - x, 10 - z) / 20) * rise, -10, fine, fine, true);
+    put(grade, 'Bowl', 'slope, rounded inner', (x, z) => Math.min(1, Math.hypot(x + 10, z + 10) / 20) * rise, -10, fine, fine, true);
+  }
+  return out;
+})();
+
 // stock: loadStockParts()'s list. Returns the catalogue entries, kit by kit in the stock browser's order.
 function buildStockBlocks(stock) {
   const byName = new Map(stock.map((p) => [p.name, p])),
@@ -316,4 +426,18 @@ function buildStockBlocks(stock) {
   return parts;
 }
 
-module.exports = { buildStockBlocks };
+// The fills and pillars under each kit's platform slopes. Built after every other block, so the block file's older
+// bytes stay where they were.
+function buildUnders() {
+  const parts = [];
+  for (const kit of KITS) {
+    const T = kit.tabs.Planes;
+    if (!T || kit.skip) continue;
+    const say = (l) => (kit.say ? kit.say(l) : l),
+      u = kit.u != null ? { u: kit.u } : {};
+    for (const s of UNDERS) parts.push({ name: kit.key + s.name, label: say(s.label), tab: T, sub: s.heading, surface: kit.surface, mesh: restyle({ name: s.name, tris: s.tris }, kit), tiles: s.tiles, ...u });
+  }
+  return parts;
+}
+
+module.exports = { buildStockBlocks, buildUnders };

@@ -1,5 +1,13 @@
 [
     {
+        "id": 28,
+        "version": "35.14",
+        "changes": [
+            "New Platform blocks that go under gentle and steep slopes: a solid fill and a pillar for every slope piece and corner, on every surface",
+            "Place them one layer below the slope, same spot and rotation"
+        ]
+    },
+    {
         "id": 27,
         "version": "35.13",
         "changes": [

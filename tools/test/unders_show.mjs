@@ -1,0 +1,25 @@
+// Screenshots of the fills and pillars under the platform slopes: node tools/test/unders_show.mjs [kit]
+import { openEditor, T } from './lib.mjs';
+const K = process.argv[2] || 'Plastic';
+const c = await openEditor(9347, 1400, 900);
+await c.evaluate(`(()=>{window.webpackChunk.push([[Symbol()],{},r=>window.__req=r]);return 1})()`);
+const code = await c.evaluate(`(()=>{const req=__req,TD=req(9117).A,Sun=req(7929).A,P=req(494).A,H=req(2600).Hw,K=${JSON.stringify(K)};
+  const t=new TD(0,new Sun(0));
+  const add=(n,x,y,z,r=0)=>{const id=P[K+n];if(id==null)throw new Error(n);const d=H(id);t.addPart(x,y,z,id,r,0,0,d.detector&&d.detector.type==0?0:null,d.startOffset?0:null);};
+  const chain=(g,x,what,deck)=>{const up=g=='Gentle'?1:4;let y=1,z=0;for(const [p,len,rise] of [['Start',8,up],['Straight',4,up],['End',8,up]]){if(deck)add('Plat'+g+p,x,y,z);for(const w of what)add('Plat'+w+g+p,x,y-1,z);z-=len;y+=rise;}};
+  chain('Gentle',0,['Fill'],true);chain('Gentle',5,['Pillar'],true);chain('Gentle',10,['Fill'],false);chain('Gentle',15,['Pillar'],false);
+  chain('Steep',22,['Fill'],true);chain('Steep',27,['Pillar'],true);chain('Steep',32,['Fill'],false);chain('Steep',37,['Pillar'],false);
+  ['Outer','Inner','Cone','Bowl'].forEach((p,i)=>['Gentle','Steep'].forEach((g,j)=>{const x=44+j*16,z=-i*6;add('Plat'+g+p,x,1,z);add('PlatFill'+g+p,x,0,z);add('PlatFill'+g+p,x+5,0,z);add('Plat'+g+p,x+10,1,z);add('PlatPillar'+g+p,x+10,0,z);}));
+  return t.toExportString({name:'Unders',author:'tester',lastModified:null});})()`);
+await c.clickText('Load'); await c.sleep(1200); await c.clickText('Import'); await c.sleep(1000);
+await c.evaluate(`(()=>{const a=[...document.querySelectorAll('textarea')].find(x=>x.offsetParent);const s=Object.getOwnPropertyDescriptor(a.constructor.prototype,'value').set;s.call(a,${JSON.stringify(code)});a.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+await c.sleep(400); await c.clickText('Import'); await c.sleep(5000);
+await c.shot(T + 'unders0.png');
+const wheel = async (n, d) => { for (let i = 0; i < n; i++) await c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 700, y: 450, deltaX: 0, deltaY: d }); await c.sleep(1200); };
+const drag = async (dx, dy) => { await c.send('Input.dispatchMouseEvent',{type:'mousePressed',x:700,y:450,button:'right',buttons:2,clickCount:1}); for(let i=1;i<=12;i++) await c.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:700+dx*i/12,y:450+dy*i/12,button:'right',buttons:2}); await c.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:700+dx,y:450+dy,button:'right',buttons:0,clickCount:1}); await c.sleep(1200); };
+await wheel(6, 300); await c.shot(T + 'unders1.png');
+await drag(-350, 0); await c.shot(T + 'unders2.png');
+await drag(-350, 0); await c.shot(T + 'unders3.png');
+await drag(-350, 0); await c.shot(T + 'unders4.png');
+console.log(c.logs.filter((l) => /error/i.test(l) && !/Failed to connect|NETFAIL/.test(l)).slice(0, 10));
+await c.close(); process.exit(0);
