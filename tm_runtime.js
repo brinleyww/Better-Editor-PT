@@ -420,6 +420,33 @@ self.TM = (() => {
   // their own see-through material: renderArrays.seeThrough says which one the last call's group is ('water' or
   // 'finish'), and tm_water.js's material() reads it, since every caller asks for that material straight after.
   const WATER_ORDER = { Water: 1, WaterSide: 2, FinishBox: 3 };
+  // A pool's floor top (StadiumWater's at 0.21) is exactly as high as a flat plate's, so a plate placed in a pool fought
+  // with its floor in jagged stripes seen through the water (week 13 map 3's river has 131). Drawn 0.02 lower, under the
+  // water's footprint, along with the water's bottom on it, the plate wins. Only where the block has a floor under its
+  // water: water that reaches the block's lowest point is left alone, so a pool never sinks into the ground. Drawing
+  // only: physics keeps the floor where it is.
+  const POOL_SINK = 0.02;
+  function sinkPoolFloor(pos, groups) {
+    let bottom = Infinity,
+      low = Infinity,
+      x0 = Infinity,
+      z0 = Infinity,
+      x1 = -Infinity,
+      z1 = -Infinity;
+    for (let o = 1; o < pos.length; o += 3) low = Math.min(low, pos[o]);
+    for (const [first, count] of groups)
+      for (let o = first * 3; o < (first + count) * 3; o += 3) {
+        bottom = Math.min(bottom, pos[o + 1]);
+        x0 = Math.min(x0, pos[o]);
+        x1 = Math.max(x1, pos[o]);
+        z0 = Math.min(z0, pos[o + 2]);
+        z1 = Math.max(z1, pos[o + 2]);
+      }
+    if (!(bottom > low + 1e-3)) return;
+    const e = 1e-3;
+    for (let o = 0; o < pos.length; o += 3)
+      if (Math.abs(pos[o + 1] - bottom) < 1e-4 && pos[o] > x0 - e && pos[o] < x1 + e && pos[o + 2] > z0 - e && pos[o + 2] < z1 + e) pos[o + 1] -= POOL_SINK;
+  }
   // noTufts: the page draws the grass tufts itself (TM.tufts), so they stay out of this mesh.
   function renderArrays(id, slotColors, toRgb, noTufts = false) {
     if (!hasBlocks([id])) console.warn('Better Editor part ' + id + ' is drawn before its blocks loaded');
@@ -473,6 +500,7 @@ self.TM = (() => {
       }
     }
     renderArrays.seeThrough = !groups.length ? null : groups[0][3] == 3 ? 'finish' : 'water';
+    if (renderArrays.seeThrough == 'water') sinkPoolFloor(pos, groups);
     if (!groups.length) return { pos, col, groups: null };
     groups.unshift([0, groups[0][0], 0]);
     return { pos, col, groups: groups.map((g) => g.slice(0, 3)) };

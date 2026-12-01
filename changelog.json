@@ -1,5 +1,12 @@
 [
     {
+        "id": 29,
+        "version": "35.15",
+        "changes": [
+            "Pools with a plate under the water no longer flicker in jagged stripes"
+        ]
+    },
+    {
         "id": 28,
         "version": "35.14",
         "changes": [
