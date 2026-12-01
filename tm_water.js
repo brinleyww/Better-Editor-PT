@@ -463,7 +463,7 @@ self.TM.water = (() => {
       sh.uniforms.beSeamCount = seamCount;
       sh.uniforms.beGrid = seamGrid;
       sh.uniforms.beSize = seamSize;
-      sh.vertexShader = 'uniform highp sampler2D beSeams;\nuniform highp int beSeamCount;\nuniform highp vec4 beGrid, beSize;\nvarying vec3 vBeWorld;\nvarying vec3 vBeOrigin;\nvarying float vBeSide;\nvarying float vBeTurn;\n' + SEAM_FETCH + sh.vertexShader.replace(
+      sh.vertexShader = 'uniform highp sampler2D beSeams;\nuniform highp int beSeamCount;\nuniform highp vec4 beGrid, beSize;\nvarying vec3 vBeWorld;\nvarying vec3 vBeOrigin;\nvarying float vBeSide;\nvarying float vBeTurn;\nvarying float vBeTop;\n' + SEAM_FETCH + sh.vertexShader.replace(
         '#include <project_vertex>',
         `#include <project_vertex>
         vec4 beW = vec4(transformed, 1.0), beO = vec4(0.0, 0.0, 0.0, 1.0);
@@ -479,9 +479,28 @@ self.TM.water = (() => {
         #endif
         vec2 beXz = (modelMatrix * beX).xz;
         vBeTurn = length(beXz) > 1e-4 ? dot(normalize(beXz), vec2(2.0, 1.0)) : 0.0;
-        ${SIDE}`,
+        ${SIDE}
+        // The surface level of this block's water here, so a side can tell how far under it a point is. None (a block on
+        // its side, or before the boxes are known): far above, and the side is shaded as one depth.
+        vBeTop = 1e9;
+        if (beSeamCount > 0) {
+          ivec2 beTc = ivec2(floor((vBeWorld.xz - beGrid.xy) / beGrid.z)), beTn = ivec2(beSize.xy);
+          if (beTc.x >= 0 && beTc.y >= 0 && beTc.x < beTn.x && beTc.y < beTn.y) {
+            vec4 beTl = beTexel(int(beSize.z) + beTc.y * beTn.x + beTc.x);
+            int beTf = int(beTl.x), beTm = int(beTl.y);
+            for (int i = 0; i < beTm; i++) {
+              int b = int(beTexel(beTf + i).x);
+              vec4 o = beTexel(b + 2);
+              if (distance(o.xyz, vBeOrigin) >= 0.01 || abs(o.w - vBeTurn) >= 0.01) continue;
+              vec4 r = beTexel(b), h = beTexel(b + 1);
+              if (vBeWorld.y < h.x - 0.02 || vBeWorld.y > h.y + 0.02 || any(lessThan(vBeWorld.xz, r.xy - 0.02)) || any(greaterThan(vBeWorld.xz, r.zw + 0.02))) continue;
+              vBeTop = h.y;
+              break;
+            }
+          }
+        }`,
       );
-      sh.fragmentShader = 'uniform float beTime;\nuniform highp sampler2D beSeams;\nuniform highp int beSeamCount;\nuniform highp vec4 beGrid, beSize;\nvarying vec3 vBeWorld;\nvarying vec3 vBeOrigin;\nvarying float vBeSide;\nvarying float vBeTurn;\n' + SEAM_FETCH + WAVES + sh.fragmentShader.replace(
+      sh.fragmentShader = 'uniform float beTime;\nuniform highp sampler2D beSeams;\nuniform highp int beSeamCount;\nuniform highp vec4 beGrid, beSize;\nvarying vec3 vBeWorld;\nvarying vec3 vBeOrigin;\nvarying float vBeSide;\nvarying float vBeTurn;\nvarying float vBeTop;\n' + SEAM_FETCH + WAVES + sh.fragmentShader.replace(
         '#include <normal_fragment_begin>',
         `${SEAM}
         #include <normal_fragment_begin>
@@ -492,7 +511,25 @@ self.TM.water = (() => {
           vec3 beWave = normalize(vec3(-beG.x, 1.0, -beG.y)) * sign(beN.y);
           normal = normalize(mix(normal, (viewMatrix * vec4(beWave, 0.0)).xyz, beUp));
           float beF = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 3.0);
-          diffuseColor.a = mix(diffuseColor.a, 0.94, beF);
+          // How far under the waterline: sides are clear and pale at the top and go deep blue below, with a bright
+          // line where they meet the surface. The far sides of a block (seen through it) are fainter still, so a
+          // block of water reads as a volume and what is behind it shows.
+          bool beLevel = vBeTop < 1e8;
+          float beUnder = beLevel ? max(vBeTop - vBeWorld.y, 0.0) : 1.5;
+          float beDeep = 1.0 - exp(-beUnder * 0.55);
+          // Light through the water: thin wavy lines that drift, brighter in places.
+          float beBa = dot(vBeWorld.xz, vec2(0.83, 0.61)) * 1.1 + vBeWorld.y * 2.6 + beTime * 1.3;
+          float beBb = dot(vBeWorld.xz, vec2(-0.52, 0.91)) * 0.9 - vBeWorld.y * 1.9 + beTime * 0.9;
+          float beBand = pow(1.0 - abs(sin(beBa + 1.4 * sin(beBb))), 5.0) * (0.55 + 0.45 * sin(beBb * 0.7 + beBa * 0.3));
+          vec3 beSideCol = mix(diffuseColor.rgb * 1.1 + vec3(0.03, 0.09, 0.09), diffuseColor.rgb * vec3(0.5, 0.66, 0.86), beDeep);
+          beSideCol += beBand * 0.12 * (1.0 - beDeep);
+          float beSideA = mix(0.2, 0.5, beDeep) * (gl_FrontFacing ? 1.0 : 0.45);
+          float beLine = beLevel ? smoothstep(0.1, 0.0, beUnder) : 0.0;
+          beSideCol = mix(beSideCol, vec3(0.9, 0.97, 1.0), beLine * 0.55);
+          beSideA = max(beSideA, beLine * 0.6);
+          diffuseColor.rgb = mix(beSideCol, diffuseColor.rgb + beBand * 0.07, beUp);
+          diffuseColor.a = mix(beSideA, 0.44, beUp);
+          diffuseColor.a = mix(diffuseColor.a, 0.94, beF * mix(0.5, 1.0, beUp));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.9, 1.0), beF * 0.45);
         }`,
       );
