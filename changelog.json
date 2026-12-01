@@ -1,5 +1,15 @@
 [
     {
+        "id": 31,
+        "version": "35.17",
+        "changes": [
+            "Water blocks placed on the same spot (a wall piece on a pool, or one block placed twice) are no longer darker and no longer flicker",
+            "Water inside other water, like a water road in a pool, is no longer drawn, so overlapping water stays as clear as one block",
+            "Overlapping pools no longer flicker floor against floor",
+            "Low water quality: overlapping water of different colours is drawn once"
+        ]
+    },
+    {
         "id": 30,
         "version": "35.16",
         "changes": [

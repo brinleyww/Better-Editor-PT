@@ -40,11 +40,13 @@ self.TM.water = (() => {
     SEAM_REACH = 0.35,
     SEAM_CELL = 10, // the cells' width, doubled until a track has at most SEAM_CELLS and the texture fits
     SEAM_CELLS = 65536,
-    SEAM_WIDTH = 2048; // the widest (and tallest) texture every WebGL2 device takes
+    SEAM_WIDTH = 2048, // the widest (and tallest) texture every WebGL2 device takes
+    SIMPLE = 4096; // the bit after the side states: the box is all of its block's water (boxesOf)
   const seamTex = { value: null },
     seamCount = { value: 0 },
     seamGrid = { value: { x: 0, y: 0, z: 1, w: 0 } }, // first cell's corner, cell width
-    seamSize = { value: { x: 0, y: 0, z: 0, w: 0 } }; // cells across and along, the first cell's texel
+    seamSize = { value: { x: 0, y: 0, z: 0, w: 0 } }, // cells across and along, the first cell's texel
+    seamBase = { value: -1 }; // the mesh being drawn's first block number, -1 before its boxes are built
   const seamScenes = new WeakMap(); // scene -> what it drew last frame and the boxes built from that
   const localBoxes = new WeakMap(); // geometry -> its water as [minX, minZ, maxX, maxZ, bottom, surface] in the part frame
   let three3 = null;
@@ -101,11 +103,11 @@ self.TM.water = (() => {
   const intact = (o) => o.geometry?.attributes?.position != null && (!o.isInstancedMesh || o.instanceMatrix != null);
   const seamKey = (o) => o.id + ':' + o.geometry.id + ':' + (o.isInstancedMesh ? o.count + ':' + o.instanceMatrix.version : 1) + ':' + o.matrixWorld.elements.join(',');
 
-  // World boxes of everything drawn, three texels each: (minX, minZ, maxX, maxZ), (bottom, surface, 0, 0) and the
-  // block's origin and how it is turned (turnKey), so a fragment can tell which block it is from. Origin alone is not
-  // enough: the same block placed twice in one spot, turned differently, has its surface cut into triangles the other
-  // way, so the two came out a hair apart in depth and fought in thin lines. Told apart, the second is not drawn.
-  // The two spare numbers after the surface are the box's sideStates and whether it is simple (boxesOf). seamTexture adds the cells and their lists.
+  // World boxes of everything drawn, three texels each: (minX, minZ, maxX, maxZ), (bottom, surface, sideStates, block)
+  // and the block's origin and how it is turned (turnKey). block numbers each placed block: the mesh's first number
+  // (beBase, set before each draw) plus its instance. Origin and turn alone could not tell two blocks on one spot apart
+  // (a wall piece on a pool, or one block placed twice): each took the other's box as its own, both drew, and the water
+  // there came out darker and fought in jagged patches. seamTexture adds the cells and their lists.
   // One number for the way a block's x axis points on the ground; the shaders work out the same (vBeTurn).
   function turnKey(x, z) {
     const l = Math.hypot(x, z);
@@ -114,12 +116,17 @@ self.TM.water = (() => {
 
   function buildSeams(s) {
     const data = [],
+      simple = [],
       W = new Float32Array(16);
+    s.bases = new Map();
+    let base = 0;
     for (const o of s.drawn) {
       const local = boxesOf(o.geometry, o.material);
       if (!local.length) continue;
       const w = o.matrixWorld.elements,
         n = o.isInstancedMesh ? o.count : 1;
+      s.bases.set(o, base);
+      base += n;
       for (let i = 0; i < n && data.length < SEAM_MAX * 12; i++) {
         // W = matrixWorld x instance matrix (column-major, as three stores them).
         const m = o.isInstancedMesh ? o.instanceMatrix.array.subarray(i * 16, i * 16 + 16) : null;
@@ -133,19 +140,20 @@ self.TM.water = (() => {
             az = W[2] * x0 + W[10] * z0 + W[14],
             bx = W[0] * x1 + W[8] * z1 + W[12],
             bz = W[2] * x1 + W[10] * z1 + W[14];
-          data.push(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), bot + W[13], top + W[13], 0, local.simple ? 1 : 0, W[12], W[13], W[14], turnKey(W[0], W[2]));
+          data.push(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), bot + W[13], top + W[13], 0, s.bases.get(o) + i, W[12], W[13], W[14], turnKey(W[0], W[2]));
+          simple.push(local.simple);
         }
       }
     }
     if (s.tex) s.tex.dispose();
     s.n = Math.min(data.length / 12, SEAM_MAX);
     s.tex = null;
-    if (s.n) seamTexture(s, data);
+    if (s.n) seamTexture(s, data, simple);
   }
 
   // One texture, read row by row: the boxes, then each cell as (first list texel, how many), then the lists, a box's
   // first texel in each.
-  function seamTexture(s, data) {
+  function seamTexture(s, data, simple) {
     let x0 = Infinity,
       z0 = Infinity,
       x1 = -Infinity,
@@ -197,7 +205,7 @@ self.TM.water = (() => {
       t += count[c];
     }
     each((b, c) => (out[next[c]++ * 4] = b * 3));
-    sideStates(s.n, out, at, cols, head);
+    sideStates(s.n, out, at, cols, head, simple);
     s.tex = floatTexture(out, SEAM_WIDTH, height);
     s.grid = { x: x0, y: z0, z: cell, w: 0 };
     s.size = { x: cols, y: rows, z: head, w: 0 };
@@ -205,8 +213,9 @@ self.TM.water = (() => {
 
   // What the fragment tests below would say for the whole of each side of each box, two bits a side (-x, +x, bottom,
   // surface, -z, +z) written into the box's spare number: 1 every point is discarded, 2 none is, 0 it varies (or the
-  // block is not simple), so each pixel still tests. The margins are the tests' own, taken EPS to the safe side.
-  function sideStates(n, out, at, cols, head) {
+  // block is not simple), so each pixel still tests. The margins are the tests' own, taken EPS to the safe side. A
+  // simple box also gets the SIMPLE bit, so the shader knows its box is water all through.
+  function sideStates(n, out, at, cols, head, simple) {
     const EPS = 0.001,
       ACROSS = 0.02, // the overlap test's t, and its margin along a face
       ALONG = 0.002,
@@ -214,10 +223,10 @@ self.TM.water = (() => {
       HI = [2, 5, 3],
       seen = new Int32Array(n),
       near = [];
-    const sameBlock = (i, j) => Math.hypot(out[i + 8] - out[j + 8], out[i + 9] - out[j + 9], out[i + 10] - out[j + 10]) < 0.01 && Math.abs(out[i + 11] - out[j + 11]) < 0.01;
+    const sameBlock = (i, j) => out[i + 7] == out[j + 7];
     for (let b = 0; b < n; b++) {
       const B = b * 12;
-      if (!out[B + 7]) continue;
+      if (!simple[b]) continue;
       near.length = 0;
       for (let z = at[b * 4 + 2]; z <= at[b * 4 + 3]; z++)
         for (let x = at[b * 4]; x <= at[b * 4 + 1]; x++) {
@@ -229,9 +238,7 @@ self.TM.water = (() => {
             near.push(q * 12);
           }
         }
-      // The shader takes a block's first box as its own, so two of one block (the same block placed twice, turned the
-      // same way) must be the
-      // same box, and share the first one's answers.
+      // The shader takes a block's first box as its own; a simple block has only the one.
       let first = B,
         alike = true;
       for (const Q of near) {
@@ -264,6 +271,17 @@ self.TM.water = (() => {
           if (q0 + ALONG < u1 + EPS && q1 - ALONG > u0 - EPS && r0 + ALONG < v1 + EPS && r1 - ALONG > v0 - EPS) clear = false;
           // all of it but the hair inside the edge that the test leaves
           if (d < ACROSS - EPS && q0 < u0 + EPS && q1 > u1 - EPS && r0 < v0 + EPS && r1 > v1 - EPS) hidden = true;
+        }
+        // inside: within another block's water, clear of its faces (only simple blocks: their box is their water)
+        for (const Q of near) {
+          if (hidden || sameBlock(B, Q) || !simple[Q / 12]) continue;
+          const q = (k) => [out[Q + LO[k]] + ACROSS, out[Q + HI[k]] - ACROSS];
+          const [ca, cb] = q(a),
+            [qu0, qu1] = q(u),
+            [qv0, qv1] = q(v);
+          if (c <= ca - EPS || c >= cb + EPS || u1 <= qu0 - EPS || u0 >= qu1 + EPS || v1 <= qv0 - EPS || v0 >= qv1 + EPS) continue;
+          clear = false;
+          if (c > ca + EPS && c < cb - EPS && u0 > qu0 + EPS && u1 < qu1 - EPS && v0 > qv0 + EPS && v1 < qv1 - EPS) hidden = true;
         }
         // seam: water of one level on both sides of an upright side
         if (a != 1 && !hidden) {
@@ -306,7 +324,7 @@ self.TM.water = (() => {
         }
         states |= (hidden ? 1 : clear ? 2 : 0) << (side * 2);
       }
-      out[B + 6] = states;
+      out[B + 6] = states | SIMPLE;
     }
   }
 
@@ -326,8 +344,9 @@ self.TM.water = (() => {
   }
 
   // Runs before each water draw. renderer.info.render.frame counts render() calls, so a new value means the scene's last
-  // render is complete: its drawn list is rebuilt into boxes if it changed. Uniforms upload with the scene's first water
-  // draw, so each scene (the track, a part thumbnail) gets its own boxes.
+  // render is complete: its drawn list is rebuilt into boxes if it changed. Each scene (the track, a part thumbnail) gets
+  // its own boxes. Uniforms upload at every water draw: the material is see-through and two-sided, so three draws it
+  // back then front, switching program and uploading each time, which is what lets beBase differ per mesh.
   function seams(renderer, scene, camera, geometry, object) {
     let s = seamScenes.get(scene);
     if (!s) seamScenes.set(scene, (s = { frame: -1, drawn: [], key: '', tex: null, n: 0 }));
@@ -344,6 +363,7 @@ self.TM.water = (() => {
     if (!s.drawn.includes(object)) s.drawn.push(object);
     seamTex.value = s.tex;
     seamCount.value = s.n;
+    seamBase.value = s.bases?.get(object) ?? -1;
     if (s.n) {
       seamGrid.value = s.grid;
       seamSize.value = s.size;
@@ -351,9 +371,14 @@ self.TM.water = (() => {
   }
 
   // A side (a face that stands upright) is a seam when points 0.3 either side of it are both in water of the same level.
+  // A box is this block's own when its number matches; origin and turn are checked too, so a stale number (beBase -1,
+  // or one from another draw) never claims another block's box.
   const SEAM_FETCH = `
     vec4 beTexel(int i) {
       return texelFetch(beSeams, ivec2(i % ${SEAM_WIDTH}, i / ${SEAM_WIDTH}), 0);
+    }
+    bool beOwnBox(vec4 h, vec4 o) {
+      return abs(h.w - vBeBlock) < 0.5 && distance(o.xyz, vBeOrigin) < 0.01 && abs(o.w - vBeTurn) < 0.01;
     }
   `;
   const SEAM = `
@@ -384,15 +409,14 @@ self.TM.water = (() => {
     }
     // Overlapping blocks: where two blocks' water has a face in the same plane (a surface at the same level, a side or a
     // bottom flush with another's), only the block listed first draws it, so overlapping water is no darker than one.
-    // The fragment's own box is the first one of its block (same origin, turned the same way) that holds it.
+    // The fragment's own box is the first one of its block (beOwnBox) that holds it.
     {
       const float t = 0.02;
       int beOwn = -1;
       for (int i = 0; i < beNear; i++) {
         int b = int(beTexel(beFirst + i).x);
         vec4 r = beTexel(b), h = beTexel(b + 1);
-        vec4 o = beTexel(b + 2);
-        if (distance(o.xyz, vBeOrigin) < 0.01 && abs(o.w - vBeTurn) < 0.01 && vBeWorld.y > h.x - t && vBeWorld.y < h.y + t &&
+        if (beOwnBox(h, beTexel(b + 2)) && vBeWorld.y > h.x - t && vBeWorld.y < h.y + t &&
             all(greaterThan(vBeWorld.xz, r.xy - t)) && all(lessThan(vBeWorld.xz, r.zw + t))) {
           beOwn = i;
           break;
@@ -402,8 +426,7 @@ self.TM.water = (() => {
       for (int i = 0; i < beOwn; i++) {
         int b = int(beTexel(beFirst + i).x);
         vec4 r = beTexel(b), h = beTexel(b + 1);
-        vec4 o = beTexel(b + 2);
-        if (distance(o.xyz, vBeOrigin) < 0.01 && abs(o.w - vBeTurn) < 0.01) continue;
+        if (abs(h.w - vBeBlock) < 0.5) continue;
         // The margin is only across the face: along it the other block must cover the point (a hair inside its edge), or a
         // sliver the other block never draws would be dropped there.
         vec3 m = beAx.y >= beAx.x && beAx.y >= beAx.z ? vec3(-0.002, t, -0.002) : beAx.x >= beAx.z ? vec3(t, -0.002, -0.002) : vec3(-0.002, -0.002, t);
@@ -412,6 +435,14 @@ self.TM.water = (() => {
           : m.x > 0.01 ? min(abs(vBeWorld.x - r.x), abs(vBeWorld.x - r.z)) < t
           : min(abs(vBeWorld.z - r.y), abs(vBeWorld.z - r.w)) < t;
         if (on) discard;
+      }
+      // Inside another block's water (clear of its faces by t), as where a water road sits in a deep pool: not drawn, so
+      // water in water is no murkier than the water around it. Only simple blocks, whose box is all water.
+      for (int i = 0; i < beNear; i++) {
+        int b = int(beTexel(beFirst + i).x);
+        vec4 r = beTexel(b), h = beTexel(b + 1);
+        if (abs(h.w - vBeBlock) < 0.5 || (int(h.z) & ${SIMPLE}) == 0) continue;
+        if (vBeWorld.y > h.x + t && vBeWorld.y < h.y - t && all(greaterThan(vBeWorld.xz, r.xy + t)) && all(lessThan(vBeWorld.xz, r.zw - t))) discard;
       }
     }
   `;
@@ -433,9 +464,8 @@ self.TM.water = (() => {
         const float beT = 0.02;
         for (int i = 0; i < beMany; i++) {
           int b = int(beTexel(beFrom + i).x);
-          vec4 beBo = beTexel(b + 2);
-          if (distance(beBo.xyz, vBeOrigin) >= 0.01 || abs(beBo.w - vBeTurn) >= 0.01) continue;
           vec4 r = beTexel(b), h = beTexel(b + 1);
+          if (!beOwnBox(h, beTexel(b + 2))) continue;
           if (vBeWorld.y <= h.x - beT || vBeWorld.y >= h.y + beT || any(lessThanEqual(vBeWorld.xz, r.xy - beT)) || any(greaterThanEqual(vBeWorld.xz, r.zw + beT))) continue;
           float at = beAxis == 0 ? vBeWorld.x : beAxis == 1 ? vBeWorld.y : vBeWorld.z;
           float lo = beAxis == 0 ? r.x : beAxis == 1 ? h.x : r.y;
@@ -463,7 +493,8 @@ self.TM.water = (() => {
       sh.uniforms.beSeamCount = seamCount;
       sh.uniforms.beGrid = seamGrid;
       sh.uniforms.beSize = seamSize;
-      sh.vertexShader = 'uniform highp sampler2D beSeams;\nuniform highp int beSeamCount;\nuniform highp vec4 beGrid, beSize;\nvarying vec3 vBeWorld;\nvarying vec3 vBeOrigin;\nvarying float vBeSide;\nvarying float vBeTurn;\nvarying float vBeTop;\n' + SEAM_FETCH + sh.vertexShader.replace(
+      sh.uniforms.beBase = seamBase;
+      sh.vertexShader = 'uniform highp sampler2D beSeams;\nuniform highp int beSeamCount;\nuniform highp vec4 beGrid, beSize;\nuniform float beBase;\nvarying vec3 vBeWorld;\nvarying vec3 vBeOrigin;\nvarying float vBeSide;\nvarying float vBeTurn;\nvarying float vBeTop;\nvarying float vBeBlock;\n' + SEAM_FETCH + sh.vertexShader.replace(
         '#include <project_vertex>',
         `#include <project_vertex>
         vec4 beW = vec4(transformed, 1.0), beO = vec4(0.0, 0.0, 0.0, 1.0);
@@ -479,6 +510,10 @@ self.TM.water = (() => {
         #endif
         vec2 beXz = (modelMatrix * beX).xz;
         vBeTurn = length(beXz) > 1e-4 ? dot(normalize(beXz), vec2(2.0, 1.0)) : 0.0;
+        vBeBlock = beBase;
+        #ifdef USE_INSTANCING
+          if (beBase >= 0.0) vBeBlock += float(gl_InstanceID);
+        #endif
         ${SIDE}
         // The surface level of this block's water here, so a side can tell how far under it a point is. None (a block on
         // its side, or before the boxes are known): far above, and the side is shaded as one depth.
@@ -490,9 +525,8 @@ self.TM.water = (() => {
             int beTf = int(beTl.x), beTm = int(beTl.y);
             for (int i = 0; i < beTm; i++) {
               int b = int(beTexel(beTf + i).x);
-              vec4 o = beTexel(b + 2);
-              if (distance(o.xyz, vBeOrigin) >= 0.01 || abs(o.w - vBeTurn) >= 0.01) continue;
               vec4 r = beTexel(b), h = beTexel(b + 1);
+              if (!beOwnBox(h, beTexel(b + 2))) continue;
               if (vBeWorld.y < h.x - 0.02 || vBeWorld.y > h.y + 0.02 || any(lessThan(vBeWorld.xz, r.xy - 0.02)) || any(greaterThan(vBeWorld.xz, r.zw + 0.02))) continue;
               vBeTop = h.y;
               break;
@@ -500,7 +534,7 @@ self.TM.water = (() => {
           }
         }`,
       );
-      sh.fragmentShader = 'uniform float beTime;\nuniform highp sampler2D beSeams;\nuniform highp int beSeamCount;\nuniform highp vec4 beGrid, beSize;\nvarying vec3 vBeWorld;\nvarying vec3 vBeOrigin;\nvarying float vBeSide;\nvarying float vBeTurn;\nvarying float vBeTop;\n' + SEAM_FETCH + WAVES + sh.fragmentShader.replace(
+      sh.fragmentShader = 'uniform float beTime;\nuniform highp sampler2D beSeams;\nuniform highp int beSeamCount;\nuniform highp vec4 beGrid, beSize;\nvarying vec3 vBeWorld;\nvarying vec3 vBeOrigin;\nvarying float vBeSide;\nvarying float vBeTurn;\nvarying float vBeTop;\nvarying float vBeBlock;\n' + SEAM_FETCH + WAVES + sh.fragmentShader.replace(
         '#include <normal_fragment_begin>',
         `${SEAM}
         #include <normal_fragment_begin>
@@ -651,6 +685,8 @@ self.TM.water = (() => {
     lowLocal.set(geo, out);
     if (y == null) return out;
     out.box = [x0, z0, x1, z1, y];
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    out.bot = geo.boundingBox.min.y; // the water reaches down to the block's lowest point, as boxesOf takes it
     // A side is kept where the block had one, from the lowest of its triangles.
     const at = [x0, x1, z0, z1],
       e = 0.005;
@@ -694,7 +730,7 @@ self.TM.water = (() => {
             az = W[2] * x0 + W[10] * z0 + W[14],
             bx = W[0] * x1 + W[8] * z1 + W[12],
             bz = W[2] * x1 + W[10] * z1 + W[14],
-            b = { x0: Math.min(ax, bx), z0: Math.min(az, bz), x1: Math.max(ax, bx), z1: Math.max(az, bz), y: y + W[13], top: L.top, side: L.side, sides: [null, null, null, null] };
+            b = { x0: Math.min(ax, bx), z0: Math.min(az, bz), x1: Math.max(ax, bx), z1: Math.max(az, bz), y: y + W[13], bot: L.bot + W[13], top: L.top, side: L.side, sides: [null, null, null, null] };
           for (let k = 0; k < 4; k++) {
             if (L.sides[k] == null) continue;
             const [nx, nz] = LOW_SIDES[k],
@@ -740,50 +776,67 @@ self.TM.water = (() => {
 
   const q3 = (v) => Math.round(v * 1000);
 
-  // Each level and colour's surfaces as few rectangles as cover them: the boxes' edges cut the ground into cells, and
-  // runs of covered cells grow into rectangles, first along x, then along z.
+  // Each level's surfaces as few rectangles as cover them: the boxes' edges cut the ground into cells, and runs of cells
+  // of one colour grow into rectangles, first along x, then along z. Where blocks overlap, a cell takes the colour of the
+  // block listed first, so overlapping water is drawn once; a cell under a deeper block's water (a water road in a pool)
+  // is not drawn at all, like the High shader's inside rule.
   function lowSurfaces(boxes, quad) {
-    const groups = new Map();
+    const T = 0.02,
+      groups = new Map();
     for (const b of boxes) {
-      const k = q3(b.y) + ':' + b.top.map(q3).join(',');
+      const k = q3(b.y);
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(b);
     }
     for (const list of groups.values()) {
-      const { y, top } = list[0],
-        up = (x0, z0, x1, z1) => quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], [0, 1, 0], top),
-        xs = [...new Set(list.flatMap((b) => [q3(b.x0), q3(b.x1)]))].sort((a, b) => a - b),
-        zs = [...new Set(list.flatMap((b) => [q3(b.z0), q3(b.z1)]))].sort((a, b) => a - b),
+      const y = list[0].y,
+        over = boxes.filter((q) => q.bot + T < y && q.y - T > y),
+        all = list.concat(over),
+        up = (x0, z0, x1, z1, rgb) => quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], [0, 1, 0], rgb),
+        xs = [...new Set(all.flatMap((b) => [q3(b.x0), q3(b.x1)]))].sort((a, b) => a - b),
+        zs = [...new Set(all.flatMap((b) => [q3(b.z0), q3(b.z1)]))].sort((a, b) => a - b),
         nx = xs.length - 1,
         nz = zs.length - 1;
       if (nx * nz > 4e6) {
-        for (const b of list) up(b.x0, b.z0, b.x1, b.z1);
+        for (const b of list) up(b.x0, b.z0, b.x1, b.z1, b.top);
         continue;
       }
       const xi = new Map(xs.map((v, i) => [v, i])),
         zi = new Map(zs.map((v, i) => [v, i])),
-        cov = new Uint8Array(nx * nz);
-      for (const b of list)
-        for (let j = zi.get(q3(b.z0)); j < zi.get(q3(b.z1)); j++) cov.fill(1, j * nx + xi.get(q3(b.x0)), j * nx + xi.get(q3(b.x1)));
+        cov = new Int32Array(nx * nz), // 0 none, n > 0 colours[n - 1], -1 under deeper water, -2 drawn
+        colours = [],
+        colourAt = new Map(),
+        cells = (b, f) => {
+          for (let j = zi.get(q3(b.z0)); j < zi.get(q3(b.z1)); j++) for (let i = xi.get(q3(b.x0)); i < xi.get(q3(b.x1)); i++) f(j * nx + i);
+        };
+      for (const b of list) {
+        const key = b.top.map(q3).join(',');
+        if (!colourAt.has(key)) colourAt.set(key, colours.push(b.top));
+        const c = colourAt.get(key);
+        cells(b, (k) => cov[k] == 0 && (cov[k] = c));
+      }
+      for (const q of over) cells(q, (k) => (cov[k] = -1));
       for (let j = 0; j < nz; j++)
         for (let i = 0; i < nx; i++) {
-          if (cov[j * nx + i] != 1) continue;
+          const c = cov[j * nx + i];
+          if (c <= 0) continue;
           let w = 1,
             h = 1;
-          while (i + w < nx && cov[j * nx + i + w] == 1) w++;
+          while (i + w < nx && cov[j * nx + i + w] == c) w++;
           for (; j + h < nz; h++) {
             let row = true;
-            for (let k = i; k < i + w && row; k++) row = cov[(j + h) * nx + k] == 1;
+            for (let k = i; k < i + w && row; k++) row = cov[(j + h) * nx + k] == c;
             if (!row) break;
           }
-          for (let r = j; r < j + h; r++) cov.fill(2, r * nx + i, r * nx + i + w);
-          up(xs[i] / 1000, zs[j] / 1000, xs[i + w] / 1000, zs[j + h] / 1000);
+          for (let r = j; r < j + h; r++) cov.fill(-2, r * nx + i, r * nx + i + w);
+          up(xs[i] / 1000, zs[j] / 1000, xs[i + w] / 1000, zs[j + h] / 1000, colours[c - 1]);
         }
     }
   }
 
-  // A side shows where, 0.3 out from it, there is no water of the same level (the seam rule above). What is left of
-  // each side is put on its line, and touching pieces of one line, height and colour become one face.
+  // A side shows where, 0.3 out from it, there is no water of the same level (the seam rule above), and not where it
+  // stands inside a deeper block's water from top to bottom. What is left of each side is put on its line, and touching
+  // pieces of one line and height become one face, in the colour of the block listed first.
   function lowSideFaces(boxes, quad) {
     const CELL = 20,
       cells = new Map(),
@@ -811,13 +864,15 @@ self.TM.water = (() => {
         for (let t = lo; t < hi + CELL; t += CELL) for (const n of cells.get(alongX ? cellOf(Math.min(t, hi), out) : cellOf(out, Math.min(t, hi))) ?? []) near.add(n);
         for (const n of near) {
           const q = boxes[n];
-          if (q === b || Math.abs(q.y - b.y) > 0.01) continue;
-          if (!(alongX ? out > q.z0 - 0.01 && out < q.z1 + 0.01 : out > q.x0 - 0.01 && out < q.x1 + 0.01)) continue;
+          if (q === b) continue;
+          if (Math.abs(q.y - b.y) > 0.01) {
+            if (!(q.y > b.y + 0.02 && q.bot < bot + 0.01 && (alongX ? c > q.z0 + 0.02 && c < q.z1 - 0.02 : c > q.x0 + 0.02 && c < q.x1 - 0.02))) continue;
+          } else if (!(alongX ? out > q.z0 - 0.01 && out < q.z1 + 0.01 : out > q.x0 - 0.01 && out < q.x1 + 0.01)) continue;
           const q0 = alongX ? q.x0 : q.z0,
             q1 = alongX ? q.x1 : q.z1;
           parts = parts.flatMap(([a, z]) => (q1 <= a || q0 >= z ? [[a, z]] : [q0 > a ? [a, q0] : null, q1 < z ? [q1, z] : null].filter(Boolean)));
         }
-        const key = k + ':' + q3(c) + ':' + q3(bot) + ':' + q3(b.y) + ':' + b.side.map(q3).join(',');
+        const key = k + ':' + q3(c) + ':' + q3(bot) + ':' + q3(b.y);
         if (!lines.has(key)) lines.set(key, { k, c, bot, y: b.y, rgb: b.side, parts: [] });
         for (const p of parts) if (p[1] - p[0] > 1e-3) lines.get(key).parts.push(p);
       }

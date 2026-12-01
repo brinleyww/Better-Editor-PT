@@ -462,8 +462,13 @@ self.TM = (() => {
   // water's footprint, along with the water's bottom on it, the plate wins. Only where the block has a floor under its
   // water: water that reaches the block's lowest point is left alone, so a pool never sinks into the ground. Drawing
   // only: physics keeps the floor where it is.
-  const POOL_SINK = 0.02;
-  function sinkPoolFloor(pos, groups) {
+  // Two pools overlapping fought the same way, floor against floor, where their floors differ (a shallow pool's lighter
+  // one, another colour): each kind of pool and floor colour sinks by one of four depths (POOL_SINK plus 0 to 3
+  // POOL_STEP), so two different floors mostly lie in different planes. Same kind and colour share one, which is fine:
+  // their floors look the same.
+  const POOL_SINK = 0.02,
+    POOL_STEP = 0.01;
+  function sinkPoolFloor(pos, groups, col, id) {
     let bottom = Infinity,
       low = Infinity,
       x0 = Infinity,
@@ -480,9 +485,16 @@ self.TM = (() => {
         z1 = Math.max(z1, pos[o + 2]);
       }
     if (!(bottom > low + 1e-3)) return;
-    const e = 1e-3;
+    const e = 1e-3,
+      floor = [];
     for (let o = 0; o < pos.length; o += 3)
-      if (Math.abs(pos[o + 1] - bottom) < 1e-4 && pos[o] > x0 - e && pos[o] < x1 + e && pos[o + 2] > z0 - e && pos[o + 2] < z1 + e) pos[o + 1] -= POOL_SINK;
+      if (Math.abs(pos[o + 1] - bottom) < 1e-4 && pos[o] > x0 - e && pos[o] < x1 + e && pos[o + 2] > z0 - e && pos[o + 2] < z1 + e) floor.push(o);
+    if (!floor.length) return;
+    // The water pieces' ids run in a row, so id % 4 sets neighbouring kinds apart; the colour shifts it.
+    let h = 0;
+    for (let k = 0; k < 3; k++) h = Math.imul(h ^ Math.round(col[floor[0] + k] * 255), 2246822519) ^ (h >>> 13);
+    const sink = POOL_SINK + POOL_STEP * (((id | 0) + ((h >>> 0) % 4)) % 4);
+    for (const o of floor) pos[o + 1] -= sink;
   }
   // noTufts: the page draws the grass tufts itself (TM.tufts), so they stay out of this mesh.
   function renderArrays(id, slotColors, toRgb, noTufts = false) {
@@ -537,7 +549,7 @@ self.TM = (() => {
       }
     }
     renderArrays.seeThrough = !groups.length ? null : groups[0][3] == 3 ? 'finish' : 'water';
-    if (renderArrays.seeThrough == 'water') sinkPoolFloor(pos, groups);
+    if (renderArrays.seeThrough == 'water') sinkPoolFloor(pos, groups, col, id);
     if (!groups.length) return { pos, col, groups: null };
     groups.unshift([0, groups[0][0], 0]);
     return { pos, col, groups: groups.map((g) => g.slice(0, 3)) };
