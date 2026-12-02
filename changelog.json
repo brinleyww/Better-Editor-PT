@@ -1,5 +1,12 @@
 [
     {
+        "id": 32,
+        "version": "35.18",
+        "changes": [
+            "No more lag spike when a vehicle gate changes your car on Ultra graphics"
+        ]
+    },
+    {
         "id": 31,
         "version": "35.17",
         "changes": [

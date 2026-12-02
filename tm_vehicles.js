@@ -702,33 +702,80 @@ self.TM.vehicles = (() => {
     o.layers.mask = 0;
   }
 
+  // The look's own materials are made once per car and kept until the car goes, whichever look it wears: disposing one
+  // drops its shader program, and linking it again on Ultra shadows stalled each car change by 50 ms to most of a second.
+  function ownOf(c, sw, three) {
+    if (c.own) return c.own;
+    const own = {};
+    for (const k of [...Object.keys(OWN), 'paint', 'second', 'accent']) {
+      own[k] = new three._4j();
+      sw.addMaterial?.(own[k]); // the scene's shadow setup patches every car material's shader
+    }
+    c.own = own;
+    c.ownList = Object.values(own);
+    c.ownSw = sw;
+    return own;
+  }
+  function freeOwn(c) {
+    for (const m of c.ownList ?? []) {
+      c.ownSw?.removeMaterial?.(m);
+      m.dispose();
+    }
+    c.warmMesh?.parent?.remove(c.warmMesh);
+    c.warmMesh?.geometry.dispose();
+    c.own = c.ownList = c.ownSw = c.warmMesh = null;
+  }
+  // Only the opacity can change a material's program here (transparent), so it is the only thing set with needsUpdate.
+  function seeThrough(c, opacity) {
+    c.opacity = opacity;
+    for (const m of c.ownList) {
+      m.opacity = opacity;
+      if (m.transparent != opacity < 1) (m.transparent = opacity < 1), (m.needsUpdate = true);
+    }
+  }
+  // On a track with vehicle gates the materials are made when the car is found and drawn for a couple of frames on a
+  // speck of a mesh (one empty triangle each), so their programs are linked at the start rather than at the first gate.
+  // It then stays in the scene undrawn (layers): Prism's light prewarm compiles every mesh in the scene, drawn or not.
+  function warm(c, sw, three) {
+    c.warmed = true;
+    for (const z of c.T.gates) if (LOOKS[GATES[z.type]]) shapes(three, GATES[z.type]);
+    const list = Object.values(ownOf(c, sw, three)),
+      n = list.length,
+      g = new three.LoY(),
+      up = new Float32Array(9 * n);
+    for (let i = 1; i < up.length; i += 3) up[i] = 1;
+    g.setAttribute('position', new three.THS(new Float32Array(9 * n), 3));
+    g.setAttribute('normal', new three.THS(up, 3));
+    for (let i = 0; i < n; i++) g.addGroup(3 * i, 3, i);
+    seeThrough(c, c.rig.tyres[0]?.opacity ?? 1);
+    c.warmMesh = part(three, g, list);
+    c.warmFrames = 0;
+    c.rig.body.add(c.warmMesh);
+  }
+
   function wear(c, sw, three) {
     const rig = c.rig;
     takeOff(c, sw);
     const look = LOOKS[c.vehicle];
     if (!look) return;
     const S = shapes(three, c.vehicle),
-      opacity = rig.tyres[0]?.opacity ?? 1,
       // The stock body's paint is "Main"; every other body Not So Weekly Shorts has (Rally, Formula, crate bodies...)
       // calls it "MainPlain". Without one the look's paint stays the grey it starts as.
       main = named(rig.body, 'Main') ?? named(rig.body, 'MainPlain'),
-      own = {};
+      own = ownOf(c, sw, three);
     for (const [k, v] of Object.entries({ ...OWN, paint: [0.3, 0.3, 0.3, main?.roughness ?? 0.5], second: [0.4, 0.4, 0.4, main?.roughness ?? 0.5], accent: [...look.accent, 0.55] })) {
-      const m = new three._4j({ roughness: v[3], metalness: k == 'paint' || k == 'second' ? main?.metalness ?? 0 : 0.05 });
+      const m = own[k];
+      m.roughness = v[3];
+      m.metalness = k == 'paint' || k == 'second' ? main?.metalness ?? 0 : 0.05;
       m.color.setRGB(v[0], v[1], v[2]);
-      if (v[4]) m.emissive.setRGB(v[0] * v[4], v[1] * v[4], v[2] * v[4]);
-      if (opacity < 1) (m.opacity = opacity), (m.transparent = true);
-      sw.addMaterial?.(m); // the scene's shadow setup patches every car material's shader
-      own[k] = m;
+      m.emissive.setRGB(v[0] * (v[4] ?? 0), v[1] * (v[4] ?? 0), v[2] * (v[4] ?? 0));
     }
-    c.own = own;
-    c.ownList = Object.values(own);
+    seeThrough(c, rig.tyres[0]?.opacity ?? 1);
     c.main = main;
     c.secondary = null;
-    c.opacity = opacity;
     c.hidden = [];
     hide(c, rig.body);
-    for (const k of rig.body.children) hide(c, k);
+    for (const k of rig.body.children) if (k !== c.warmMesh) hide(c, k);
     const stock = (o) => (n) => (STOCK[n] && named(o, STOCK[n])) || own[n] || own.trim;
     const body = part(three, S.body, BODY.map((n) => (n == 'rim' ? named(rig.wheels[0], 'Rim') ?? own.alu : stock(rig.body)(n))));
     rig.body.add(body);
@@ -767,13 +814,7 @@ self.TM.vehicles = (() => {
     const hex = car.getCarStyle?.()?.secondaryHex;
     if (hex != null && hex !== c.secondary) own.second.color.setHex((c.secondary = hex));
     const o = c.rig.tyres[0]?.opacity ?? 1;
-    if (o !== c.opacity) {
-      c.opacity = o;
-      for (const m of c.ownList) {
-        m.opacity = o;
-        if (m.transparent != o < 1) (m.transparent = o < 1), (m.needsUpdate = true);
-      }
-    }
+    if (o !== c.opacity) seeThrough(c, o);
     const L = c.look.shocks,
       len = state?.wheelSuspensionLength;
     if (!c.shocks || !L || !len) return;
@@ -788,17 +829,13 @@ self.TM.vehicles = (() => {
       sh.scale.y = Math.hypot(dx, dy);
     }
   }
-  // Back to the stock car exactly: the parts come off, the stock body and wheels show again, nothing of the look is left.
-  // The shapes stay built for the next car to wear them.
-  function takeOff(c, sw) {
+  // Back to the stock car exactly: the parts come off, the stock body and wheels show again. The shapes stay built for
+  // the next car to wear them and the car keeps its own materials (ownOf).
+  function takeOff(c) {
     for (const o of c.parts ?? []) o.parent?.remove(o);
     for (const o of c.wheelParts ?? []) o.parent?.remove(o);
-    for (const m of c.ownList ?? []) {
-      sw?.removeMaterial?.(m);
-      m.dispose();
-    }
     for (const [o, mask] of c.hidden ?? []) o.layers.mask = mask;
-    c.parts = c.wheelParts = c.shocks = c.own = c.ownList = c.main = null;
+    c.parts = c.wheelParts = c.shocks = c.main = null;
     c.hidden = [];
     c.look = null;
     if (!c.rig) return;
@@ -1737,6 +1774,8 @@ self.TM.vehicles = (() => {
       c.worn = null;
       if (!c.rig) return;
     }
+    if (!c.warmed && c.T.gates.length) warm(c, sw, three);
+    else if (c.warmMesh && c.warmFrames++ == 2) c.warmMesh.layers.mask = 0;
     if (c.spray && !c.pool) c.pool = sprayPool(sw, three);
     if (c.pool && c.rig.root.visible) near(c.pool, car, state.position);
     if (state.frames != c.f) {
@@ -1803,8 +1842,8 @@ self.TM.vehicles = (() => {
   function dispose(car) {
     const c = cars.get(car);
     // Before the car's own dispose walks its meshes, so these come off the scene's material list here.
-    if (c?.rig) takeOff(c, c.sw);
-    if (c) letGo(c), dropJets(c);
+    if (c?.rig) takeOff(c);
+    if (c) letGo(c), dropJets(c), freeOwn(c);
     cars.delete(car);
   }
 
@@ -1820,7 +1859,10 @@ self.TM.vehicles = (() => {
         update(car, sw, dt, state, three);
       } catch (e) {
         const c = cars.get(car);
-        if (c) letGo(c);
+        if (c)
+          try {
+            letGo(c), freeOwn(c);
+          } catch (e2) {}
         cars.delete(car);
         console.warn('Vehicle looks off:', e);
       }
