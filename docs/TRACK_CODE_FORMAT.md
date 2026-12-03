@@ -23,7 +23,7 @@ The base62 packing and both zlib layers are the same as PolyTrack2.
 | 1 | environment: 0 Summer, 1 Winter, 2 Desert |
 | 1 | sun direction, 0-179 |
 | 12 | min x, y, z as i32 LE |
-| 1 | byte widths: x in bits 0-1, y in bits 2-3, z in bits 4-5; bit 6 (64): every position (and the minimum) is in half steps. **Bit 6 new in BE1** |
+| 1 | byte widths: x in bits 0-1, y in bits 2-3, z in bits 4-5; bit 6 (64): every position (and the minimum) is in half steps. **Bit 6 new in BE1**; bit 7 (128): the track is drawn at night (any format; readers that don't know it ignore it). The track id is worked out with bit 7 clear, so day and night share a board |
 | 2 | catalogue version, u16 LE. **New in BE1** |
 
 Then one group per part type, until the end of the data:

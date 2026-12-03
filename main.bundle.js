@@ -21,7 +21,7 @@
           if (t.length - n < 1) return null;
           const r = t[n];
           if (((n += 1), !Number.isSafeInteger(r) || r < 0 || r >= 180)) return null;
-          const u = new a.A(i, new h.A(r));
+          const u = new a.A(i, ((sun) => (128 & t[n + 12] && (sun.night = !0), sun))(new h.A(r)));
           if (t.length - n < 9) return null;
           const f = t[n] | (t[n + 1] << 8) | (t[n + 2] << 16) | (t[n + 3] << 24);
           n += 4;
@@ -2808,7 +2808,7 @@
               ((0, i.gn)(this, k, "f").debug.checkShaderErrors = !1),
               (0, i.GG)(this, E, new r.Z58(), "f"),
               (0, i.gn)(this, b, "m", G).call(this),
-              (0, i.gn)(this, E, "f").add(new r.dth(3891597, 11714755, 4.7)),
+              (0, i.gn)(this, E, "f").add((this.nightHemi = new r.dth(3891597, 11714755, 4.7))),
               document.addEventListener("fullscreenchange", () => {
                 (0, i.gn)(this, b, "m", F).call(this);
               }),
@@ -2896,9 +2896,21 @@
                   .normalize()),
                 (0, i.gn)(this, _, "f").update());
             }
-            ((0, i.gn)(this, b, "m", z).call(this),
-              (0, i.gn)(this, b, "m", G).call(this),
-              (0, i.gn)(this, k, "f").render((0, i.gn)(this, E, "f"), (0, i.gn)(this, M, "f")));
+            ((0, i.gn)(this, b, "m", z).call(this), (0, i.gn)(this, b, "m", G).call(this));
+            // Night tracks (track settings): moonlight and night fog, the dark sky is the sky dome's.
+            const night = !0 === e.night;
+            if (night || this.nightLit) {
+              this.nightLit = night;
+              const hemi = this.nightHemi;
+              hemi &&
+                (hemi.color.setHex(night ? 3821440 : 3891597),
+                hemi.groundColor.setHex(night ? 2304572 : 11714755),
+                (hemi.intensity = night ? 3.4 : 4.7));
+              for (const l of null != (0, i.gn)(this, P, "f") ? [(0, i.gn)(this, P, "f")] : ((0, i.gn)(this, _, "f")?.lights ?? []))
+                (l.color.setHex(night ? 10334463 : 16777215), (l.intensity = night ? 1.6 : 4.7));
+              (0, i.gn)(this, E, "f").fog?.color.setHex(night ? 1778229 : 10211839);
+            }
+            (0, i.gn)(this, k, "f").render((0, i.gn)(this, E, "f"), (0, i.gn)(this, M, "f"));
           }
           addMaterial(e) {
             const t = Array.isArray(e) ? e : [e];
@@ -26869,7 +26881,7 @@
           if (t.length - n < 1) return null;
           const r = t[n];
           if (((n += 1), !Number.isSafeInteger(r) || r < 0 || r >= 180)) return null;
-          const u = new a.A(i, new h.A(r));
+          const u = new a.A(i, ((sun) => (128 & t[n + 12] && (sun.night = !0), sun))(new h.A(r)));
           if (t.length - n < 9) return null;
           const f = t[n] | (t[n + 1] << 8) | (t[n + 2] << 16) | (t[n + 3] << 24);
           n += 4;
@@ -31327,7 +31339,8 @@
             (0, r.GG)(this, i, e, "f");
           }
           clone() {
-            return new s((0, r.gn)(this, i, "f"));
+            const c = new s((0, r.gn)(this, i, "f"));
+            return (!0 === this.night && (c.night = !0), c);
           }
           toDegrees() {
             return 2 * (0, r.gn)(this, i, "f");
@@ -32860,7 +32873,7 @@
                 }
               : null;
           }),
-          (h = function () {
+          (h = function (keepNight) {
             const e = [];
             (e.push((0, d.gn)(this, a, "f")), e.push((0, d.gn)(this, s, "f").representation));
             let t = 1 / 0,
@@ -32904,7 +32917,7 @@
               (i >>> 8) & 255,
               (i >>> 16) & 255,
               (i >>> 24) & 255,
-              255 & (g | (m << 2) | (A << 4) | (2 == tmK ? self.TM.HALF_STEPS : 0)),
+              255 & (g | (m << 2) | (A << 4) | (2 == tmK ? self.TM.HALF_STEPS : 0) | (keepNight && !0 === (0, d.gn)(this, s, "f").night ? 128 : 0)),
             );
             const tmExt = this.hasExtendedParts();
             tmExt && e.push(255 & self.TM.version, (self.TM.version >>> 8) & 255);
@@ -32964,7 +32977,10 @@
         const tmCtx = () => ({
           pako: u.Ay,
           fromBase62: g.D,
-          create: (e, t) => new M(e, new (n(7929).A)(t)),
+          create: (e, t, night) => {
+            const sun = new (n(7929).A)(t);
+            return (night && (sun.night = !0), new M(e, sun));
+          },
           environments: k.A,
           partIds: n(494).A,
           axes: n(7781).A,
@@ -33104,7 +33120,7 @@
             return null;
           }
           toSaveString() {
-            const e = (0, d.gn)(this, i, "m", h).call(this),
+            const e = (0, d.gn)(this, i, "m", h).call(this, !0),
               t = new u.Ay.Deflate({ level: 9, windowBits: 9, memLevel: 9 });
             t.push(e, !0);
             const n = g.l(t.result),
@@ -33130,7 +33146,7 @@
               (s[1 + t.length] = n),
               null != r && s.set(r, 1 + t.length + 1),
               s.set(a, 1 + t.length + 1 + n));
-            const o = (0, d.gn)(this, i, "m", h).call(this),
+            const o = (0, d.gn)(this, i, "m", h).call(this, !0),
               l = new u.Ay.Deflate({ level: 9, windowBits: 9, memLevel: 9 });
             (l.push(s, !1), l.push(o, !0));
             const c = g.l(l.result),
@@ -60718,11 +60734,12 @@
                 cloudDensity: { value: 0.6 },
                 cloudLight: { value: new M.Pq0(0.75, 0.75, 0.75) },
                 sunPosition: { value: new M.Pq0() },
+                night: { value: 0 },
               },
               vertexShader:
                 "\n\t\t\t\tvarying vec3 fPos;\n\t\t\t\t\n\t\t\t\tvoid main() {\n\t\t\t\t\tvec4 modelViewPosition = modelViewMatrix * vec4(position, 1.0);\n\t\t\t\t\tgl_Position = projectionMatrix * modelViewPosition;\n\t\t\t\t\tgl_Position.z = 0.0;\n\t\t\t\t\tfPos = position;\n\t\t\t\t}\n\t\t\t",
               fragmentShader:
-                "\n\t\t\t\tvarying vec3 fPos;\n\n\t\t\t\tuniform vec2 offset;\n\t\t\t\tuniform vec2 scrollA;\n\t\t\t\tuniform vec2 scrollB;\n\t\t\t\tuniform sampler2D sampler;\n\n\t\t\t\tuniform float cloudDensity;\n\t\t\t\tuniform vec3 cloudLight;\n\n\t\t\t\tuniform vec3 sunPosition;\n\n\t\t\t\tvoid main()\n\t\t\t\t{\n\t\t\t\t\t#ifdef CLOUDS_ENABLED\n\t\t\t\t\t\tfloat c00 = texture2D(sampler, vec2(fPos.x / ((fPos.y + 0.06) / 0.1) - scrollB.x * 0.981, fPos.z / ((fPos.y + 0.06) / 0.1) - scrollB.y * 1.041) + scrollA).r;\n\t\t\t\t\t\tfloat c10 = texture2D(sampler, vec2(fPos.x / ((fPos.y + 0.06) / 0.1) + scrollB.x * 0.821, fPos.z / ((fPos.y + 0.06) / 0.1) - scrollB.y * 0.951) + scrollA).r;\n\t\t\t\t\t\tfloat c01 = texture2D(sampler, vec2(fPos.x / ((fPos.y + 0.06) / 0.1) - scrollB.x * 1.043, fPos.z / ((fPos.y + 0.06) / 0.1) + scrollB.y * 0.899) + scrollA).r;\n\t\t\t\t\t\tfloat c11 = texture2D(sampler, vec2(fPos.x / ((fPos.y + 0.06) / 0.1) + scrollB.x * 0.901, fPos.z / ((fPos.y + 0.06) / 0.1) + scrollB.y * 1.045) + scrollA).r;\n\t\t\t\t\t\tfloat cloud = min(1.0, max(0.0, (c00 + c10 + c01 + c11) / 4.0 - (1.0 - cloudDensity)) * 3.0);\n\n\t\t\t\t\t\tvec3 cloudColor = vec3(min(1.0, (c00 + c10 + c01 + c11) / 4.0 - (1.0 - cloudDensity)) * 4.0 + cloudDensity) * cloudLight;\n\t\t\t\t\t\tfloat cloudIntensity = cloud * min(1.0, max(0.0, fPos.y * 2.0 / 1000000.0));\n\t\t\t\t\t#else\n\t\t\t\t\t\tvec3 cloudColor = vec3(0.0);\n\t\t\t\t\t\tfloat cloudIntensity = 0.0;\n\t\t\t\t\t#endif\n\t\t\t\t\t\n\t\t\t\t\tvec3 horizonColor = vec3(255.0 / 255.0, 255.0 / 255.0, 255.0 / 255.0);\n\t\t\t\t\tvec3 zenithColor = vec3(5.0 / 255.0, 140.0 / 255.0, 255.0 / 255.0);\n\t\t\t\t\tfloat h = pow(clamp(fPos.y / 1000000.0, 0.01, 1.0), 0.2);\n\t\t\t\t\tvec3 skyColor = zenithColor * h + horizonColor * (1.0 - h);\n\n\t\t\t\t\tvec3 normal = normalize(-fPos);\n\t\t\t\t\tfloat sun = pow(max(0.0, max(0.0, dot(normal, sunPosition)) - 0.999), 4.0) * 60000000000.0;\n\t\t\t\t\tvec3 sunColor = vec3(20.0 * sun, 20.0 * sun, 19.0 * sun);\n\n\t\t\t\t\tgl_FragColor = vec4((skyColor * (1.0 - cloudIntensity) + cloudColor * cloudIntensity) * max(vec3(0.0), vec3(1.0) - sunColor) + sunColor, 1.0);\n\t\t\t\t}\n\t\t\t",
+                "\n\t\t\t\tvarying vec3 fPos;\n\n\t\t\t\tuniform vec2 offset;\n\t\t\t\tuniform vec2 scrollA;\n\t\t\t\tuniform vec2 scrollB;\n\t\t\t\tuniform sampler2D sampler;\n\n\t\t\t\tuniform float cloudDensity;\n\t\t\t\tuniform vec3 cloudLight;\n\n\t\t\t\tuniform vec3 sunPosition;\n\t\t\t\tuniform float night;\n\n\t\t\t\tvoid main()\n\t\t\t\t{\n\t\t\t\t\t#ifdef CLOUDS_ENABLED\n\t\t\t\t\t\tfloat c00 = texture2D(sampler, vec2(fPos.x / ((fPos.y + 0.06) / 0.1) - scrollB.x * 0.981, fPos.z / ((fPos.y + 0.06) / 0.1) - scrollB.y * 1.041) + scrollA).r;\n\t\t\t\t\t\tfloat c10 = texture2D(sampler, vec2(fPos.x / ((fPos.y + 0.06) / 0.1) + scrollB.x * 0.821, fPos.z / ((fPos.y + 0.06) / 0.1) - scrollB.y * 0.951) + scrollA).r;\n\t\t\t\t\t\tfloat c01 = texture2D(sampler, vec2(fPos.x / ((fPos.y + 0.06) / 0.1) - scrollB.x * 1.043, fPos.z / ((fPos.y + 0.06) / 0.1) + scrollB.y * 0.899) + scrollA).r;\n\t\t\t\t\t\tfloat c11 = texture2D(sampler, vec2(fPos.x / ((fPos.y + 0.06) / 0.1) + scrollB.x * 0.901, fPos.z / ((fPos.y + 0.06) / 0.1) + scrollB.y * 1.045) + scrollA).r;\n\t\t\t\t\t\tfloat cloud = min(1.0, max(0.0, (c00 + c10 + c01 + c11) / 4.0 - (1.0 - cloudDensity)) * 3.0);\n\n\t\t\t\t\t\tvec3 cloudColor = vec3(min(1.0, (c00 + c10 + c01 + c11) / 4.0 - (1.0 - cloudDensity)) * 4.0 + cloudDensity) * cloudLight * (1.0 - 0.82 * night);\n\t\t\t\t\t\tfloat cloudIntensity = cloud * min(1.0, max(0.0, fPos.y * 2.0 / 1000000.0));\n\t\t\t\t\t#else\n\t\t\t\t\t\tvec3 cloudColor = vec3(0.0);\n\t\t\t\t\t\tfloat cloudIntensity = 0.0;\n\t\t\t\t\t#endif\n\t\t\t\t\t\n\t\t\t\t\tvec3 horizonColor = mix(vec3(1.0), vec3(0.11, 0.14, 0.23), night);\n\t\t\t\t\tvec3 zenithColor = mix(vec3(5.0 / 255.0, 140.0 / 255.0, 255.0 / 255.0), vec3(0.008, 0.016, 0.05), night);\n\t\t\t\t\tfloat h = pow(clamp(fPos.y / 1000000.0, 0.01, 1.0), 0.2);\n\t\t\t\t\tvec3 skyColor = zenithColor * h + horizonColor * (1.0 - h);\n\n\t\t\t\t\tvec3 normal = normalize(-fPos);\n\t\t\t\t\tfloat sun = pow(max(0.0, max(0.0, dot(normal, sunPosition)) - 0.999), 4.0) * 60000000000.0;\n\t\t\t\t\tvec3 sunColor = mix(vec3(20.0 * sun, 20.0 * sun, 19.0 * sun), vec3(0.85, 0.9, 1.0) * min(1.0, sun * 0.5), night);\n\t\t\t\t\tvec3 dir = normalize(fPos);\n\t\t\t\t\tvec3 cell = floor(dir * 320.0);\n\t\t\t\t\tfloat star = step(0.9975, fract(sin(dot(cell, vec3(12.9898, 78.233, 45.164))) * 43758.5453)) * smoothstep(0.02, 0.2, dir.y) * night * (1.0 - cloudIntensity);\n\t\t\t\t\tskyColor += vec3(star * 0.9);\n\n\t\t\t\t\tgl_FragColor = vec4((skyColor * (1.0 - cloudIntensity) + cloudColor * cloudIntensity) * max(vec3(0.0), vec3(1.0) - sunColor) + sunColor, 1.0);\n\t\t\t\t}\n\t\t\t",
             });
           ((s.side = M.hsX),
             (s.depthWrite = !1),
@@ -60745,7 +60762,8 @@
               (((0, R.gn)(this, gu, "f").material.defines.CLOUDS_ENABLED = !1),
               ((0, R.gn)(this, gu, "f").material.needsUpdate = !0));
           const i = n.getSunPosition();
-          ((0, R.gn)(this, gu, "f").material.uniforms.sunPosition.value.copy(i.negate()),
+          (((0, R.gn)(this, gu, "f").material.uniforms.night.value = !0 === n.night ? 1 : 0),
+            (0, R.gn)(this, gu, "f").material.uniforms.sunPosition.value.copy(i.negate()),
             (0, R.gn)(this, gu, "f").position.copy(t.position),
             (0, R.gn)(this, gu, "f").updateMatrix());
         }

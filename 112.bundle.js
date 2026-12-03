@@ -973,6 +973,32 @@
                 (A.disabled = !0));
             }),
             k.appendChild(A));
+          // Night: drawing only, players race the same track and board.
+          const tod = document.createElement("div");
+          ((tod.className = "setting"), f.appendChild(tod));
+          const todTitle = document.createElement("div");
+          ((todTitle.className = "title"), todTitle.append(document.createTextNode("Time of day")), tod.appendChild(todTitle));
+          const todButtons = [!1, !0].map((night) => {
+            const b = document.createElement("button");
+            return (
+              (b.className = "button environment-button"),
+              b.append(document.createTextNode(night ? "Night" : "Day")),
+              b.addEventListener("click", () => {
+                t.playUIClick();
+                const sun = o.sunDirection;
+                ((sun.night = night), (o.sunDirection = sun), o.refreshMeshes(), paintTod());
+              }),
+              tod.appendChild(b),
+              b
+            );
+          });
+          const paintTod = () => {
+            const night = !0 === o.sunDirection.night;
+            todButtons.forEach((b, k) => {
+              (b.classList.toggle("selected", 1 == k == night), (b.disabled = 1 == k == night));
+            });
+          };
+          paintTod();
           const M = document.createElement("div");
           ((M.className = "setting"), f.appendChild(M));
           const E = document.createElement("label");
@@ -989,7 +1015,9 @@
             (P.step = "2"),
             (P.value = o.sunDirection.toDegrees().toString()),
             P.addEventListener("input", () => {
-              ((o.sunDirection = qt.A.fromDegrees(parseInt(P.value, 10))),
+              const sun = qt.A.fromDegrees(parseInt(P.value, 10));
+              (!0 === o.sunDirection.night && (sun.night = !0),
+                (o.sunDirection = sun),
                 (C.textContent = P.value),
                 W ??
                   (W = setTimeout(() => {

@@ -1,5 +1,14 @@
 [
     {
+        "id": 33,
+        "version": "35.19",
+        "changes": [
+            "Tracks can be set to night: pick Day or Night under Time of day in the track settings",
+            "Night tracks have a dark sky with stars and moonlight, and race on the same leaderboard as the day version",
+            "New Chicanes with grass blocks in Penalty grass: chicanes with grass verges that fill the whole block, in the Plastic, Wood, Dirt and Road kits"
+        ]
+    },
+    {
         "id": 32,
         "version": "35.18",
         "changes": [

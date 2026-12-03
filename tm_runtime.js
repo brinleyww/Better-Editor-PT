@@ -3370,7 +3370,8 @@ self.TM = (() => {
   // Same layering as PolyTrack2: zlib + base62 twice. See docs/TRACK_CODE_FORMAT.md.
   const SAVE_PREFIX = '~BE1',
     EXPORT_PREFIX = 'PolyTrackBE1',
-    HALF_STEPS = 64; // a flag in the byte widths' spare bits
+    HALF_STEPS = 64, // a flag in the byte widths' spare bits
+    NIGHT = 128; // the other spare bit: the track is drawn at night (left out of the track's id)
 
   function decodeBody(t, start, ctx) {
     let n = start;
@@ -3396,7 +3397,7 @@ self.TM = (() => {
       half = sizes & HALF_STEPS ? 2 : 1;
     if (sx < 1 || sy < 1 || sz < 1) return null;
     n += 2; // catalogue version: informational, unknown part ids are what actually reject a code
-    const track = ctx.create(env, sun);
+    const track = ctx.create(env, sun, (sizes & NIGHT) != 0);
     const uint = (w) => {
       let v = 0;
       for (let k = 0; k < w; k++) v |= t[n + k] << (8 * k);

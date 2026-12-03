@@ -1424,6 +1424,58 @@ function grassStrips(inner, outer, a, b, kind = GRASS_VERGE) {
   if (a != null) return [strip(a, b)];
   return [strip(inner, outer), strip(-outer, -inner)];
 }
+// Chicanes with grass out to the block's edges: verges along the road, flat grass in the corners they leave. Built
+// after every older set (build.js), so no older block's bytes move in the block file.
+function buildChicaneGrass() {
+  const parts = [];
+  for (const surface of ['Plastic', 'Wood', 'Dirt', 'RoadKit']) {
+    const st = styleFor(surface),
+      P = () => [deckPoly(st, HALF_ROAD, DECK, 0.5), ...grassStrips(HALF_ROAD, 10)];
+    for (const [L, shift] of [[20, 5], [20, 10], [40, 10], [40, 20], [60, 20], [80, 20]])
+      for (const dir of [1, -1]) {
+        const r = (L * L + shift * shift) / (4 * shift),
+          ang = Math.asin(L / (2 * r)),
+          segs = [{ r, ang, dir }, { r, ang, dir: -dir }],
+          mesh = roadPart(st, P, segs, { arcStep: 3.75 });
+        grassCorners(mesh, hPath(segs));
+        parts.push({ name: surface + 'GrassRoadChicane' + L + 'x' + shift + (dir > 0 ? 'R' : 'L'), label: 'Open road with grass, chicane ' + (dir > 0 ? 'right' : 'left') + ', ' + L / 20 + ' long, ' + shift + ' over', tab: 'Penalty grass', sub: 'Chicanes with grass', surface, mesh });
+      }
+  }
+  return parts;
+}
+
+// Flat grass between a bent road's verges (10 out from its centre line) and the sides of the block it fills: a strip
+// of quads from each verge edge across to the block's side, one per step along the road.
+function grassCorners(m, path) {
+  const pts = [];
+  for (const seg of path.segs) for (let d = 0; d < seg.L; d += 0.5) pts.push(seg.at(d));
+  pts.push(path.segs[path.segs.length - 1].at(path.segs[path.segs.length - 1].L));
+  const endX = path.end[0],
+    xMin = Math.min(0, endX) - 10,
+    xMax = Math.max(0, endX) + 10,
+    top = (z) => ((Math.floor((10 - z + 1e-6) / 5) % 2) ? 'GrassB' : 'Grass');
+  for (const side of [-1, 1]) {
+    const edge = pts.map(([x, z, h]) => [x + side * 10 * Math.cos(h), z + side * 10 * Math.sin(h)]),
+      // the block side this verge edge touches at one end: the grass fills from the edge across to it
+      wall = [edge[0][0], edge[edge.length - 1][0]].some((x) => Math.abs(x - xMin) < 1e-6) ? xMin : xMax;
+    // a straight-through verge edge (no shift) has nothing between it and the block side
+    if (Math.abs(edge[0][0] - wall) < 1e-6 && Math.abs(edge[edge.length - 1][0] - wall) < 1e-6) continue;
+    const out = wall > 0 ? 1 : -1;
+    for (let i = 0; i + 1 < edge.length; i++) {
+      const [ax, az] = edge[i],
+        [bx, bz] = edge[i + 1];
+      if (Math.abs(ax - wall) < 1e-6 && Math.abs(bx - wall) < 1e-6) continue;
+      const mat = top((az + bz) / 2);
+      m.quadFacing(mat, [ax, DECK, az], [bx, DECK, bz], [wall, DECK, bz], [wall, DECK, az], [0, 1, 0]);
+      m.quadFacing('GrassUnder', [ax, 0, az], [bx, 0, bz], [wall, 0, bz], [wall, 0, az], [0, -1, 0]);
+      m.quadFacing('GrassUnder', [wall, 0, az], [wall, 0, bz], [wall, DECK, bz], [wall, DECK, az], [out, 0, 0]);
+    }
+    // ends of the grass where it meets the next block
+    for (const [x, z] of [edge[0], edge[edge.length - 1]])
+      if (Math.abs(x - wall) > 1e-6) m.quadFacing('GrassUnder', [x, 0, z], [wall, 0, z], [wall, DECK, z], [x, DECK, z], [0, 0, z > 0 ? 1 : -1]);
+  }
+}
+
 // A plain slice of this surface's deck between x0 and x1.
 function sidePoly(st, x0, x1) {
   return { pts: [[x0, 0], [x1, 0], [x1, DECK], [x0, DECK]], cap: st.under, mats: (e, ring) => (e == 2 ? st.deck(ring) : st.under) };
@@ -1784,4 +1836,4 @@ function cyl(m, top, side, r, y0, y1, n) {
   }
 }
 
-module.exports = { styleFor, hoopRing, hoopGate, putFinishBoxes, PATTERNS, roadProfile, openProfile, platProfile, buildSurface, HALF_ROAD, DECK, DECAL, RAIL_TOP, TILT, DEG, smooth, hermite, every, deckPoly, railPoly, sidePoly, grassStrips, grassPatch, DIRT_VERGE, swept, roadPart, gateArch, paintBand, cyl, arcStepFor, FX, VEHICLES, vehicleArch, chevrons, loopSet, stockGate };
+module.exports = { buildChicaneGrass, styleFor, hoopRing, hoopGate, putFinishBoxes, PATTERNS, roadProfile, openProfile, platProfile, buildSurface, HALF_ROAD, DECK, DECAL, RAIL_TOP, TILT, DEG, smooth, hermite, every, deckPoly, railPoly, sidePoly, grassStrips, grassPatch, DIRT_VERGE, swept, roadPart, gateArch, paintBand, cyl, arcStepFor, FX, VEHICLES, vehicleArch, chevrons, loopSet, stockGate };
