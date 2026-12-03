@@ -565,6 +565,181 @@ self.TM = (() => {
   function rotate(M, x, y, z) {
     return [M[0] * x + M[1] * y + M[2] * z, M[3] * x + M[4] * y + M[5] * z, M[6] * x + M[7] * y + M[8] * z];
   }
+
+  // ---- 45 degree turns ----------------------------------------------------------------------------------------------
+  // A part's rotation is a number of quarter turns about its axis, 0-3, or a half one more (0.5, 1.5, 2.5, 3.5): an
+  // eighth turn. Track codes keep the half in bit 5 of the rotation byte (HALF_TURN). The physics engine only knows
+  // quarter turns (its turn table has 24 entries), so a part turned by an eighth never reaches it as itself: its
+  // triangles join the terrain mesh, a stock part's too (stockShape), and a checkpoint or finish is found here
+  // (gateStep). Its matrix is the quarter turns' integer matrix times a 45 degree turn about the part's own up, so every
+  // entry is 0, +-1 or +-sqrt(1/2) and the same track gives the same floats on every machine.
+  const HALF_TURN = 32;
+  const isHalf = (rot) => rot % 1 != 0;
+  // The editor's R: an eighth turn with the 45 degree step on, else the next whole quarter (so a 45 degree part snaps back).
+  const nextTurn = (rot, half) => (half ? (rot + 0.5) % 4 : (Math.floor(rot) + 1) % 4);
+  // A part in a pasted selection: turn (selRot, selAxis) applied to (rot, axis). dr is the editor's own whole-turn rule.
+  // The eighth turns the other way on axes 1, 3 and 5, so it changes sides when the part lands on one of those.
+  function turnPart(dr, rot, axis, selRot, selAxis) {
+    const out = dr(Math.floor(rot), axis, selRot, selAxis);
+    if (isHalf(rot)) out.rotation = (out.rotation + ((axis & 1) == (out.rotationAxis & 1) ? 0.5 : 3.5)) % 4;
+    return out;
+  }
+  const SQ = Math.SQRT1_2,
+    halfMats = new Map();
+  function rotM(axis, rot) {
+    if (!isHalf(rot)) return D.rotations[axis][rot];
+    const key = axis * 8 + rot * 2;
+    let M = halfMats.get(key);
+    if (M) return M;
+    // The game turns parts on the negative axes the other way (its tile rotation and quaternion table agree).
+    const A = D.rotations[axis][Math.floor(rot)],
+      s = axis % 2 ? -SQ : SQ,
+      Y = [SQ, 0, s, 0, 1, 0, -s, 0, SQ];
+    M = [];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) M.push(A[i * 3] * Y[j] + A[i * 3 + 1] * Y[3 + j] + A[i * 3 + 2] * Y[6 + j]);
+    halfMats.set(key, M);
+    return M;
+  }
+  // The game's own quaternion table (main.bundle.js module 5494), [axis][quarter turns], xyzw.
+  const QUATS = [
+    [[0, 0, 0, 1], [0, 0.7071067811865475, 0, 0.7071067811865476], [0, 1, 0, 0], [0, 0.7071067811865476, 0, -0.7071067811865475]],
+    [[0, 0, 1, 0], [0.7071067811865475, 0, 0.7071067811865476, 0], [1, 0, 0, 0], [0.7071067811865476, 0, -0.7071067811865475, 0]],
+    [[0, 0, -0.7071067811865477, 0.7071067811865475], [0.5, 0.5, -0.5, 0.5], [0.7071067811865475, 0.7071067811865477, 0, 0], [0.5, 0.5, 0.5, -0.5]],
+    [[0, 0, 0.7071067811865475, 0.7071067811865476], [0.5, -0.5, 0.5, 0.5], [0.7071067811865476, -0.7071067811865475, 0, 0], [0.5, -0.5, -0.5, -0.5]],
+    [[0.7071067811865475, 0, 0, 0.7071067811865476], [0.5, 0.5, 0.5, 0.5], [0, 0.7071067811865476, 0.7071067811865475, 0], [-0.5, 0.5, 0.5, -0.5]],
+    [[-0.7071067811865477, 0, 0, 0.7071067811865475], [-0.5, -0.5, 0.5, 0.5], [0, -0.7071067811865475, 0.7071067811865477, 0], [0.5, -0.5, 0.5, -0.5]],
+  ];
+  // sin and cos of 22.5 degrees, written out (Math.sin may differ in the last bit between browsers)
+  const S8 = 0.3826834323650898,
+    C8 = 0.9238795325112867;
+  // A part's turn as a quaternion [x, y, z, w]: the table's entry for whole quarter turns, and for a half one more that
+  // times an eighth turn about the part's own up. The game's hT (both bundles) asks here for a half turn.
+  function quat(rot, axis) {
+    const q = QUATS[axis][Math.floor(rot)];
+    if (!isHalf(rot)) return q.slice();
+    const s = axis % 2 ? -S8 : S8,
+      [x, y, z, w] = q;
+    return [x * C8 - z * s, y * C8 + w * s, z * C8 + x * s, w * C8 - y * s];
+  }
+  // The tile cells (5-unit cubes, whole numbers) a part's tiles take up once turned: for quarter turns each tile is one
+  // cell, the game's own TrackPart tiles.rotated; turned by an eighth a tile is a diamond over up to nine cells, and every
+  // cell it overlaps by more than a hair is taken (so the editor's overlap checks, the eraser and the surfaces see it).
+  // list: [x, y, z] tiles in the part's own frame, the tile at (0, 0, 0) spanning 0-1 on each axis.
+  function turnTiles(list, rot, axis) {
+    const M = rotM(axis, rot),
+      cols = columns(M),
+      ext = [0, 1, 2].map((d) => 0.5 * (Math.abs(M[d * 3]) + Math.abs(M[d * 3 + 1]) + Math.abs(M[d * 3 + 2]))),
+      // the axes that can part a turned unit cube from a cell: the grid's, the cube's, and their cross products
+      axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1], ...cols];
+    for (const a of [[1, 0, 0], [0, 1, 0], [0, 0, 1]])
+      for (const b of cols) {
+        const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        if (Math.hypot(c[0], c[1], c[2]) > 1e-9) axes.push(c);
+      }
+    const radius = axes.map((L) => 0.5 * (Math.abs(L[0]) + Math.abs(L[1]) + Math.abs(L[2])) + 0.5 * cols.reduce((t, b) => t + Math.abs(L[0] * b[0] + L[1] * b[1] + L[2] * b[2]), 0)),
+      seen = new Set(),
+      out = [],
+      e = 1e-6;
+    for (const [i, j, k] of list) {
+      const c = rotate(M, i + 0.5, j + 0.5, k + 0.5),
+        lo = [0, 1, 2].map((d) => Math.floor(c[d] - ext[d] + e)),
+        hi = [0, 1, 2].map((d) => Math.ceil(c[d] + ext[d] - e) - 1);
+      for (let x = lo[0]; x <= hi[0]; x++)
+        for (let y = lo[1]; y <= hi[1]; y++)
+          for (let z = lo[2]; z <= hi[2]; z++) {
+            const key = x + '|' + y + '|' + z;
+            if (seen.has(key)) continue;
+            const dx = x + 0.5 - c[0],
+              dy = y + 0.5 - c[1],
+              dz = z + 0.5 - c[2];
+            if (axes.some((L, n) => Math.abs(dx * L[0] + dy * L[1] + dz * L[2]) >= radius[n] - e * Math.hypot(L[0], L[1], L[2]))) continue;
+            seen.add(key);
+            out.push([x, y, z]);
+          }
+    }
+    return out;
+  }
+  // Tile boxes ([[x0, y0, z0], [x1, y1, z1]], whole tiles, ends included: a part's c, or TM_DATA.stockTiles) as a list.
+  function boxTiles(boxes) {
+    const out = [];
+    for (const [a, b] of boxes) for (let i = a[0]; i <= b[0]; i++) for (let j = a[1]; j <= b[1]; j++) for (let k = a[2]; k <= b[2]; k++) out.push([i, j, k]);
+    return out;
+  }
+  // turnTiles of a part's tile boxes, kept with the boxes (a track has many copies of one part).
+  const turnedBoxes = new WeakMap();
+  function turnBoxes(boxes, rot, axis) {
+    let m = turnedBoxes.get(boxes);
+    if (!m) turnedBoxes.set(boxes, (m = new Map()));
+    const key = axis * 8 + rot * 2;
+    let out = m.get(key);
+    if (!out) m.set(key, (out = turnTiles(boxTiles(boxes), rot, axis)));
+    return out;
+  }
+  // Does any part of a track sit turned by an eighth? Such a track is always written as a PolyTrackBE1 code.
+  function halfTurns(track) {
+    let half = false;
+    track.forEachPart((x, y, z, id, rot) => {
+      if (isHalf(rot)) half = true;
+    });
+    return half;
+  }
+  // A matrix's columns: the turned part's own x, y and z axes.
+  const columns = (M) => [[M[0], M[3], M[6]], [M[1], M[4], M[7]], [M[2], M[5], M[8]]];
+  // Two boxes, each a centre c, three unit axes A (A[k] = [x, y, z]) and half sizes h: do they overlap?
+  function boxesMeet(c1, A1, h1, c2, A2, h2) {
+    const d0 = c2[0] - c1[0],
+      d1 = c2[1] - c1[1],
+      d2 = c2[2] - c1[2];
+    const apart = (L) => {
+      const r =
+        h1[0] * Math.abs(A1[0][0] * L[0] + A1[0][1] * L[1] + A1[0][2] * L[2]) +
+        h1[1] * Math.abs(A1[1][0] * L[0] + A1[1][1] * L[1] + A1[1][2] * L[2]) +
+        h1[2] * Math.abs(A1[2][0] * L[0] + A1[2][1] * L[1] + A1[2][2] * L[2]) +
+        h2[0] * Math.abs(A2[0][0] * L[0] + A2[0][1] * L[1] + A2[0][2] * L[2]) +
+        h2[1] * Math.abs(A2[1][0] * L[0] + A2[1][1] * L[1] + A2[1][2] * L[2]) +
+        h2[2] * Math.abs(A2[2][0] * L[0] + A2[2][1] * L[1] + A2[2][2] * L[2]);
+      return Math.abs(d0 * L[0] + d1 * L[1] + d2 * L[2]) > r;
+    };
+    for (const L of A1) if (apart(L)) return false;
+    for (const L of A2) if (apart(L)) return false;
+    for (const a of A1)
+      for (const b of A2) {
+        const L = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        if (L[0] * L[0] + L[1] * L[1] + L[2] * L[2] > 1e-12 && apart(L)) return false;
+      }
+    return true;
+  }
+  // A list of [x, y, z] tiles in the shape of the game's tile sets (forEach(x, y, z)).
+  const listTiles = (list) => ({ forEach: (f) => list.forEach((q) => f(q[0], q[1], q[2])) });
+  // Stock parts' tile boxes, by id (TM_DATA.stockTiles is by name).
+  let stockById = null;
+  function stockBoxes(id) {
+    if (!stockById && stockIds.size) stockById = new Map([...stockIds].map(([n, i]) => [i, D.stockTiles?.[n]]));
+    return stockById?.get(id) ?? null;
+  }
+  // The engine's collision shape (9 floats a triangle, the part's own frame) and trigger box of each stock part, kept as
+  // the physics worker hands them to the engine (simulation_worker.bundle.js Init): a stock part turned by an eighth goes
+  // into the terrain mesh instead, and its trigger box to gateStep.
+  const stockShapes = new Map(),
+    stockDetectors = new Map();
+  // A checkpoint turned by an eighth goes to the engine as this: a checkpoint whose trigger box is far out of reach, so
+  // the engine still counts its order and holds the finish until it is passed (gateStep passes it).
+  const FAR_CHECKPOINT = 254;
+  const proxyById = new Map(proxyParts.map((q) => [q.id, q]));
+  function stockShape(id, vertices, detector) {
+    if (proxyById.has(id) || id == FAR_CHECKPOINT) return;
+    stockShapes.set(id, vertices);
+    if (detector) stockDetectors.set(id, detector);
+    else stockDetectors.delete(id);
+  }
+  // The trigger box ({type, center, size}) of an id the engine sees, or null.
+  const detectorOf = (pid) => (pid == null ? null : proxyById.has(pid) ? proxyById.get(pid).detector : stockDetectors.get(pid) ?? null);
+  // A car's own axes from its quaternion (x, y, z; +z its nose), as the columns of its turn.
+  const carAxes = (qx, qy, qz, qw) => [
+    [1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy + qw * qz), 2 * (qx * qz - qw * qy)],
+    [2 * (qx * qy - qw * qz), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz + qw * qx)],
+    [2 * (qx * qz + qw * qy), 2 * (qy * qz - qw * qx), 1 - 2 * (qx * qx + qy * qy)],
+  ];
   // Triangle t (index into I) of a part's mesh P, turned by M and moved to (wx, wy, wz), into T (9 numbers): the same
   // sums as rotate, without the small arrays (bobsleigh pieces have tens of thousands of triangles).
   const TRI = new Array(9).fill(0);
@@ -596,9 +771,14 @@ self.TM = (() => {
     return o;
   }
 
-  function prepareCar(carId, mountain, off, track, rotatedTiles) {
+  // mod: the physics module (Emscripten), from a worker that knows eighth turns: gateStep makes respawn points with its
+  // malloc. A track with a part turned by an eighth needs it (and stockShape's shapes), or the car would drive a
+  // different track than the one drawn.
+  function prepareCar(carId, mountain, off, track, rotatedTiles, mod = null) {
     let extra = 0,
-      records = 0;
+      records = 0,
+      half = false;
+    const gates = [];
     const zones = [],
       cells = new Map(),
       spawns = [],
@@ -609,17 +789,23 @@ self.TM = (() => {
       // Magnet faces (part.mg) by 5-unit cell, world coordinates: they hold the car (MAGNET).
       mags = { tris: [], cells: new Map() },
       used = new Set();
-    track.forEachPart((x, y, z, id) => {
+    track.forEachPart((x, y, z, id, rot) => {
+      if (isHalf(rot)) half = true;
+      if (physicsId(id, rot) != null) records++;
       if (!isTM(id)) {
-        records++;
+        if (isHalf(rot)) {
+          const shape = stockShapes.get(id);
+          if (!shape) throw new Error('Better Editor: this track has a stock part turned by 45 degrees, which this physics worker cannot build');
+          extra += shape.length;
+        }
         return;
       }
       const p = byId.get(id);
       used.add(id);
-      if (p.p != null) records++;
       for (const m of physicsMeshes(p)) extra += m[4] * 3;
     });
-    fxBegin(carId, zones, cells, extra > 0, spawns, walls, tops, mags);
+    if (half && !mod) throw new Error('Better Editor: this track has parts turned by 45 degrees, which this physics worker cannot drive');
+    fxBegin(carId, zones, cells, extra > 0, spawns, walls, tops, mags, gates, mod);
     if (extra == 0) return { vertices: mountain, records };
 
     loadSync([...used]);
@@ -629,13 +815,42 @@ self.TM = (() => {
     const { x: ox, y: oy, z: oz } = off;
     // Cells a stock part takes up (its tiles), for markOverlaps.
     const stock = new Set();
-    track.forEachPart((x, y, z, id, rot, axis) => {
+    track.forEachPart((x, y, z, id, rot, axis, color, order) => {
+      // A checkpoint or finish turned by an eighth: gateStep tests its trigger box (the engine's for a stock gate, the
+      // proxy's for one of ours), turned the way the part is, in world space.
+      const det = isHalf(rot) ? detectorOf(isTM(id) ? byId.get(id).p : id) : null;
+      if (det && (det.type == 0 || det.type == 1)) {
+        const M = rotM(axis, rot),
+          c = rotate(M, det.center[0], det.center[1], det.center[2]);
+        gates.push({ type: det.type, order: order ?? null, id, x, y, z, rot, axis, c: [x * 5 + c[0], y * 5 + c[1], z * 5 + c[2]], A: columns(M), h: [det.size[0] / 2, det.size[1] / 2, det.size[2] / 2] });
+      }
       if (!isTM(id)) {
-        rotatedTiles(id, rot, axis).forEach((tx, ty, tz) => stock.add(cellKey(x + tx, y + ty, z + tz)));
+        if (!isHalf(rot)) {
+          rotatedTiles(id, rot, axis).forEach((tx, ty, tz) => stock.add(cellKey(x + tx, y + ty, z + tz)));
+          return;
+        }
+        // A stock part turned by an eighth: the engine's own shape for it (stockShape), turned, in the terrain mesh, with
+        // stock road's grip (no surface of ours), its cells listed like one of our parts so overlaps find its faces.
+        const M = rotM(axis, rot),
+          V = stockShapes.get(id),
+          o0 = o,
+          wx = x * 5 - ox,
+          wy = y * 5 - oy,
+          wz = z * 5 - oz;
+        for (let i = 0; i < V.length; i += 3, o += 3) {
+          const a = V[i],
+            b = V[i + 1],
+            d = V[i + 2];
+          out[o] = M[0] * a + M[1] * b + M[2] * d + wx;
+          out[o + 1] = M[3] * a + M[4] * b + M[5] * d + wy;
+          out[o + 2] = M[6] * a + M[7] * b + M[8] * d + wz;
+        }
+        const boxes = stockBoxes(id);
+        if (boxes) addCells(cells, { u: null }, x, y, z, M, listTiles(turnBoxes(boxes, rot, axis)), [o0, o]);
         return;
       }
       const p = byId.get(id),
-        M = D.rotations[axis][rot],
+        M = rotM(axis, rot),
         wx = x * 5,
         wy = y * 5,
         wz = z * 5,
@@ -693,7 +908,7 @@ self.TM = (() => {
               }
           }
         }
-      addCells(cells, p, x, y, z, M, rotatedTiles(id, rot, axis), [o0, o]);
+      addCells(cells, p, x, y, z, M, isHalf(rot) ? listTiles(turnBoxes(p.c, rot, axis)) : rotatedTiles(id, rot, axis), [o0, o]);
       if (p.sd && p.d) {
         // A gate whose road is not square to the grid: remember where it is and which way its road runs.
         const c = rotate(M, p.d.center[0], p.d.center[1], p.d.center[2]);
@@ -819,18 +1034,26 @@ self.TM = (() => {
   }
   // A placed part's effect box in world space. fwd, right and up are the part's own +z, +x and +y turned the way it
   // is placed (bumpers kick along right), centre the middle of the box.
+  // A box's half sizes (hx, hy, hz in the part's frame) turned by M, as world half sizes: for a quarter-turn matrix the
+  // turned vector itself (min and max take its size), for an eighth turn the box's world bounds (min and max then hold the
+  // turned box, and its obb the box itself, which fxTouch and zoneHas test).
+  const halfWorld = (M, hx, hy, hz) =>
+    M.some((v) => v % 1 != 0) ? [0, 3, 6].map((r) => Math.abs(M[r]) * hx + Math.abs(M[r + 1]) * hy + Math.abs(M[r + 2]) * hz) : rotate(M, hx, hy, hz);
+  const obbOf = (M, centre, hx, hy, hz) => (M.some((v) => v % 1 != 0) ? { c: centre, A: columns(M), h: [hx, hy, hz] } : null);
   function zoneOf(p, wx, wy, wz, M) {
     const c = rotate(M, p.x.center[0], p.x.center[1], p.x.center[2]),
-      s = rotate(M, p.x.size[0] / 2, p.x.size[1] / 2, p.x.size[2] / 2);
+      s = halfWorld(M, p.x.size[0] / 2, p.x.size[1] / 2, p.x.size[2] / 2);
     // a bumper plate (the gates are driven through): how high the part stands, and the box that high (bumperTouch)
     let deck = null;
     if ((p.x.type == 'Bumper' || p.x.type == 'Bumper2') && !p.n.includes('Gate')) {
       const height = p.b[1][1],
         dc = rotate(M, p.x.center[0], height / 2, p.x.center[2]),
-        ds = rotate(M, p.x.size[0] / 2, height / 2, p.x.size[2] / 2);
-      deck = { height, base: [wx + dc[0], wy + dc[1], wz + dc[2]], min: [0, 1, 2].map((i) => [wx, wy, wz][i] + dc[i] - Math.abs(ds[i])), max: [0, 1, 2].map((i) => [wx, wy, wz][i] + dc[i] + Math.abs(ds[i])) };
+        ds = halfWorld(M, p.x.size[0] / 2, height / 2, p.x.size[2] / 2),
+        base = [wx + dc[0], wy + dc[1], wz + dc[2]];
+      deck = { height, base, min: [0, 1, 2].map((i) => [wx, wy, wz][i] + dc[i] - Math.abs(ds[i])), max: [0, 1, 2].map((i) => [wx, wy, wz][i] + dc[i] + Math.abs(ds[i])), obb: obbOf(M, base, p.x.size[0] / 2, height / 2, p.x.size[2] / 2) };
     }
     return {
+      obb: obbOf(M, [wx + c[0], wy + c[1], wz + c[2]], p.x.size[0] / 2, p.x.size[1] / 2, p.x.size[2] / 2),
       deck,
       type: p.x.type,
       // a turbo plate, which pushes only while the car is on it (TURBO); the turbo gates keep their timed boost
@@ -906,6 +1129,8 @@ self.TM = (() => {
       r1 = Math.abs(X1) * h[0] + Math.abs(Y1) * h[1] + Math.abs(Z1) * h[2],
       r2 = Math.abs(X2) * h[0] + Math.abs(Y2) * h[1] + Math.abs(Z2) * h[2];
     if (C0 + r0 < q.min[0] || C0 - r0 > q.max[0] || C1 + r1 < q.min[1] || C1 - r1 > q.max[1] || C2 + r2 < q.min[2] || C2 - r2 > q.max[2]) return false;
+    // a box turned by an eighth: min and max only bound it, so test the box itself
+    if (q.obb) return boxesMeet([C0, C1, C2], [[X0, X1, X2], [Y0, Y1, Y2], [Z0, Z1, Z2]], h, q.obb.c, q.obb.A, q.obb.h);
     const b0 = (q.max[0] - q.min[0]) / 2,
       b1 = (q.max[1] - q.min[1]) / 2,
       b2 = (q.max[2] - q.min[2]) / 2,
@@ -924,6 +1149,18 @@ self.TM = (() => {
   // deck. The box still decides when the car has left, so a hop that lands back on the same plate is no second kick.
   // points: the contact points of the wheels on the ground, 3 numbers each.
   const DECK_REACH = 0.5;
+  // Is the point (x, y, z) in effect box q (water: the car's middle)? A box turned by an eighth is tested in its own
+  // frame. flat: only across, the height is the caller's (water reaches from under its box to over its surface).
+  function zoneHas(q, x, y, z, flat = false) {
+    if (!q.obb) return x >= q.min[0] && x <= q.max[0] && (flat || (y >= q.min[1] && y <= q.max[1])) && z >= q.min[2] && z <= q.max[2];
+    if (x < q.min[0] || x > q.max[0] || z < q.min[2] || z > q.max[2] || (!flat && (y < q.min[1] || y > q.max[1]))) return false;
+    const { c, A, h } = q.obb,
+      dx = x - c[0],
+      dy = y - c[1],
+      dz = z - c[2];
+    for (let k = 0; k < 3; k++) if ((!flat || Math.abs(A[k][1]) < 0.5) && Math.abs(dx * A[k][0] + dy * A[k][1] + dz * A[k][2]) > h[k]) return false;
+    return true;
+  }
   function bumperTouch(q, points, x, y, z, qx, qy, qz, qw) {
     const D = q.deck,
       P = q.up;
@@ -955,13 +1192,14 @@ self.TM = (() => {
     const out = [];
     track.forEachPart((x, y, z, id, rot, axis) => {
       const p = isTM(id) ? byId.get(id) : null;
-      if (p?.x) out.push(zoneOf(p, x * 5, y * 5, z * 5, D.rotations[axis][rot]));
+      if (p?.x) out.push(zoneOf(p, x * 5, y * 5, z * 5, rotM(axis, rot)));
     });
     return out;
   }
   // A part's footprint turned the way it is placed, in tiles: the game's own TrackPart tiles.rotated, for the page,
   // which has no worker to ask (axis: 0 +y, 1 -y, 2 +x, 3 -x, 4 +z, 5 -z).
   function tilesOf(p, rot, axis) {
+    if (isHalf(rot)) return listTiles(turnBoxes(p.c, rot, axis));
     const out = [];
     for (const [a, b] of p.c)
       for (let i = a[0]; i <= b[0]; i++)
@@ -1009,7 +1247,7 @@ self.TM = (() => {
     track.forEachPart((x, y, z, id, rot, axis) => {
       // positions are in half steps at the finest
       const at = Math.imul(x * 2, 73856093) ^ Math.imul(y * 2, 19349663) ^ Math.imul(z * 2, 83492791),
-        what = (id << 5) | (rot << 3) | axis;
+        what = (id << 6) | ((rot * 2) << 3) | axis;
       a = Math.imul(a ^ at, 16777619) + what;
       b = Math.imul(b + what, 31) ^ Math.imul(at, 2654435761);
       n++;
@@ -1028,8 +1266,9 @@ self.TM = (() => {
         return;
       }
       // here the span is the placed part itself, for its faces later
-      if (old) addCells(cells, p, x, y, z, D.rotations[axis][rot], tilesOf(p, rot, axis));
-      else addCells(cells, p, x, y, z, D.rotations[axis][rot], tilesOf(p, rot, axis), { p, id, M: D.rotations[axis][rot], x, y, z });
+      const M = rotM(axis, rot);
+      if (old) addCells(cells, p, x, y, z, M, tilesOf(p, rot, axis));
+      else addCells(cells, p, x, y, z, M, tilesOf(p, rot, axis), { p, id, M, x, y, z });
     });
     if (!old)
       for (const [k, l] of cells)
@@ -1103,8 +1342,13 @@ self.TM = (() => {
     return best <= t ? best : Infinity;
   };
   const surfaceAt = (index, x, y, z, px, py, pz) => cellAt(index, x, y, z, px, py, pz);
-  // id written into the wasm's one-byte part record, or null when the part has no record there.
-  const physicsId = (id) => (isTM(id) ? (byId.get(id).p ?? null) : id);
+  // id written into the wasm's one-byte part record, or null when the part has no record there. A part turned by an
+  // eighth (rot) has none, but a checkpoint's place is taken by FAR_CHECKPOINT so the engine still counts it.
+  const physicsId = (id, rot = 0) => {
+    const q = isTM(id) ? (byId.get(id).p ?? null) : id;
+    if (q == null || !isHalf(rot)) return q;
+    return detectorOf(q)?.type === 0 ? FAR_CHECKPOINT : null;
+  };
   // The fine grid: a part the physics engine never sees (one of ours that is not a gate: its triangles join the mountain)
   // may sit on half steps. Stock parts and gates go to the engine as whole numbers.
   const fineOk = (id) => isTM(id) && byId.has(id) && physicsId(id) == null;
@@ -1131,7 +1375,9 @@ self.TM = (() => {
   function proxyConfigs() {
     // A tiny triangle far below the world: the wasm needs a shape, and only the trigger box matters.
     const shape = new Float32Array([0, -4000, 0, 0.01, -4000, 0, 0, -4000, 0.01]);
-    return proxyParts.map((q) => ({ id: q.id, vertices: shape, detector: q.detector, startOffset: q.startOffset }));
+    return proxyParts
+      .map((q) => ({ id: q.id, vertices: shape, detector: q.detector, startOffset: q.startOffset }))
+      .concat([{ id: FAR_CHECKPOINT, vertices: shape, detector: { type: 0, center: [0, -1e30, 0], size: [0, 0, 0] }, startOffset: null }]);
   }
 
   // ---- surfaces and effect plates -----------------------------------------------------------------------------------
@@ -1848,11 +2094,11 @@ self.TM = (() => {
   }
 
   const cars = new Map();
-  function fxBegin(carId, zones, cells, active, spawns = [], walls = { tris: [], cells: new Map() }, tops = { tris: [], cells: new Map() }, mags = { tris: [], cells: new Map() }) {
+  function fxBegin(carId, zones, cells, active, spawns = [], walls = { tris: [], cells: new Map() }, tops = { tris: [], cells: new Map() }, mags = { tris: [], cells: new Map() }, gates = [], mod = null) {
     // vehicle: the car it is now; cpVehicle: the car it was when it crossed its last checkpoint (a respawn goes back
     // to that); tyres: each wheel's tyre state (TYRES); susp0: the stock suspension, read on the first frame.
     const start = (TEST && TEST.vehicle) || 'Stadium';
-    cars.set(carId, { zones, cells, active, spawns, walls, tops, mags, magK: 0, lastCp: 0, hit: null, reactor: null, reactorLeft: 0, slow: false, slowTick: 0, lastState: null, ctl: null, tyres: [0, 1, 2, 3].map(TYRES.fresh), waterGuard: 0, overWater: false, skim: 0, yawWas: null, slipWas: null, slipRate: 0, boost: null, boostLeft: 0, holds: {}, iceSpin: 0, iceSide: 0, noEngine: false, noBrake: false, noSteer: false, cruise: false, fragile: false, noGripLeft: 0, inside: new Set(), speed: 0, pulseReset: false, stockGrip: null, gas: false, justReset: false, last: null, bounceWait: 0, steady: 0, chainLeft: 0, chainLevel: 1, air: 0, landing: 0, bug: 0, bugV: 0, catchRamp: 0, gripRamp: 0, gripSide: 0, gripIdle: 1e6, kickLeft: 0, kickFrames: 1, kickRear: 1, kickSide: 0, kickDeg: 0, kickWant: null, ctlFrames: 0, steerWas: 0, steerHeld: 0, steerGap: 1e6, neoArmed: false, neoAt: -1, neoSide: 0, brakeAt: -1e9, downRaw: false, tapSide: 0, noBrakeLeft: 0, canNeo: false, canTap: false, tapV: 0, tapAt: -1e9, downWas: false, autoSide: 0, pathWas: null, ssGap: 1e6, ssKeep: 0, neo: false, wallH: null, wallRate: 0, vehicle: start, cpVehicle: start, susp0: null, suspSet: false });
+    cars.set(carId, { zones, cells, active, spawns, gates, mod, walls, tops, mags, magK: 0, lastCp: 0, hit: null, reactor: null, reactorLeft: 0, slow: false, slowTick: 0, lastState: null, ctl: null, tyres: [0, 1, 2, 3].map(TYRES.fresh), waterGuard: 0, overWater: false, skim: 0, yawWas: null, slipWas: null, slipRate: 0, boost: null, boostLeft: 0, holds: {}, iceSpin: 0, iceSide: 0, noEngine: false, noBrake: false, noSteer: false, cruise: false, fragile: false, noGripLeft: 0, inside: new Set(), speed: 0, pulseReset: false, stockGrip: null, gas: false, justReset: false, last: null, bounceWait: 0, steady: 0, chainLeft: 0, chainLevel: 1, air: 0, landing: 0, bug: 0, bugV: 0, catchRamp: 0, gripRamp: 0, gripSide: 0, gripIdle: 1e6, kickLeft: 0, kickFrames: 1, kickRear: 1, kickSide: 0, kickDeg: 0, kickWant: null, ctlFrames: 0, steerWas: 0, steerHeld: 0, steerGap: 1e6, neoArmed: false, neoAt: -1, neoSide: 0, brakeAt: -1e9, downRaw: false, tapSide: 0, noBrakeLeft: 0, canNeo: false, canTap: false, tapV: 0, tapAt: -1e9, downWas: false, autoSide: 0, pathWas: null, ssGap: 1e6, ssKeep: 0, neo: false, wallH: null, wallRate: 0, vehicle: start, cpVehicle: start, susp0: null, suspSet: false });
   }
   // Every effect on the car ends (effect blocks), no grip too. On a Reset effects block, a checkpoint and a respawn.
   // The vehicle stays (TM2020 keeps the car through effect resets), and so do wet, iced and muddy tyres: they are the
@@ -2058,7 +2304,8 @@ self.TM = (() => {
   function fxSave(carId) {
     const c = cars.get(carId);
     if (!c) return null;
-    const { zones, cells, spawns, walls, tops, ...own } = c;
+    // mod (the physics module, functions) can't be copied at all.
+    const { zones, cells, spawns, walls, tops, gates, mod, ...own } = c;
     return structuredClone(own);
   }
   function fxLoad(carId, saved) {
@@ -2237,8 +2484,98 @@ self.TM = (() => {
     return keep;
   }
 
+  // ---- gates turned by an eighth ---------------------------------------------------------------------------------------
+  // After each physics step the engine tests the car's trigger box (GATE_BOX, read out of the wasm: in the car's frame)
+  // against the trigger boxes of the next checkpoint in order, or once every checkpoint is passed against the finishes,
+  // and takes the first part that meets it; its boxes are square to the grid. A gate turned by an eighth reaches it as
+  // FAR_CHECKPOINT (out of reach, still counted) or not at all (a finish), and gateStep does the same test right after the
+  // same step, with the box turned the way the part is, then writes what the engine writes: the count, a respawn point
+  // for an upright checkpoint, the finish frame, and the car's state to match. If the engine took a gate this frame
+  // itself, gateStep looks for the next one, so a frame never takes more than one each.
+  const GATE_BOX = { c: [0, 0.48, -0.15], h: [0.89, 0.22, 1.8] };
+  // sin of k * 22.5 degrees (cos is k + 4), written out like S8 and C8
+  const SIN8 = [0, S8, SQ, C8, 1, C8, SQ, S8, 0, -S8, -SQ, -C8, -1, -C8, -SQ, -S8],
+    sin8 = (k) => SIN8[((k % 16) + 16) % 16];
+  // Returns the heap to go on with: malloc may grow the wasm's memory, which leaves the old one empty.
+  function gateStep(c, carId, heap, stateBuffer) {
+    const s = new DataView(stateBuffer),
+      flags = s.getUint8(11);
+    if (flags & 2) return heap;
+    let U = new Uint32Array(heap.buffer),
+      I = new Int32Array(heap.buffer),
+      F = new Float32Array(heap.buffer);
+    const car = carPointer(U, carId);
+    if (!car) return heap;
+    // The track's checkpoint orders, sorted and each once (the engine's own list), and the count passed so far.
+    const track = U[(car + 20) >> 2],
+      first = U[(track + 48) >> 2],
+      total = (U[(track + 52) >> 2] - first) >> 2,
+      count = I[(car + 176) >> 2],
+      finish = count >= total,
+      want = finish ? null : I[(first >> 2) + count];
+    // position and quaternion, right after the checkpoint count (no finish bytes yet)
+    const x = s.getFloat32(14, true),
+      y = s.getFloat32(18, true),
+      z = s.getFloat32(22, true),
+      A = carAxes(s.getFloat32(26, true), s.getFloat32(30, true), s.getFloat32(34, true), s.getFloat32(38, true)),
+      b = GATE_BOX.c,
+      centre = [0, 1, 2].map((k) => [x, y, z][k] + A[0][k] * b[0] + A[1][k] * b[1] + A[2][k] * b[2]);
+    let hit = null;
+    for (const g of c.gates)
+      if ((finish ? g.type == 1 : g.type == 0 && g.order == want) && boxesMeet(centre, A, GATE_BOX.h, g.c, g.A, g.h)) {
+        hit = g;
+        break;
+      }
+    if (!hit) return heap;
+    const u8 = new Uint8Array(stateBuffer);
+    if (finish) {
+      // finish frame = this frame (the engine counted it before the step); the state gains the three finish bytes
+      const fr = I[(car + 172) >> 2];
+      I[(car + 168) >> 2] = fr;
+      u8.copyWithin(15, 12, u8.length - 3);
+      u8[12] = fr & 255;
+      u8[13] = (fr >> 8) & 255;
+      u8[14] = (fr >> 16) & 255;
+      u8[11] = flags | 2;
+      return heap;
+    }
+    I[(car + 176) >> 2] = count + 1;
+    s.setUint16(12, count + 1, true);
+    // The engine makes a respawn point only at an upright checkpoint: facing the gate's way, turned round when the car
+    // goes through it backwards, 0.35 up and 1.35 back from the part's origin (and 10 along a wide checkpoint).
+    if (hit.axis != 0) return heap;
+    const body = U[(car + 36) >> 2],
+      vx = F[(body + 312) >> 2],
+      vz = F[(body + 320) >> 2],
+      k = hit.rot * 2, // eighth turns; the yaw is k * 45 degrees, sin8 takes 22.5 degree steps
+      back = vx * sin8(2 * k) + vz * sin8(2 * k + 4) < 0,
+      kf = back ? k + 4 : k,
+      wide = !isTM(hit.id) && WIDE_CHECKPOINTS.some((n) => stockIds.get(n) == hit.id) ? 10 : 0;
+    const rec = c.mod.ccall('malloc', 'number', ['number'], [36]);
+    if (!rec) return heap;
+    heap = c.mod.HEAPU8;
+    U = new Uint32Array(heap.buffer);
+    I = new Int32Array(heap.buffer);
+    F = new Float32Array(heap.buffer);
+    const r = rec >> 2;
+    F[r] = hit.x * 5 - 1.35 * sin8(2 * kf) + wide * sin8(2 * k + 4);
+    F[r + 1] = hit.y * 5 + 0.35;
+    F[r + 2] = hit.z * 5 - 1.35 * sin8(2 * kf + 4) - wide * sin8(2 * k);
+    F[r + 3] = 0;
+    F[r + 4] = 0;
+    F[r + 5] = sin8(kf);
+    F[r + 6] = 0;
+    F[r + 7] = sin8(kf + 4);
+    I[r + 8] = count + 1;
+    U[(car + 180) >> 2] = rec;
+    u8[11] = flags | 4;
+    return heap;
+  }
+  const WIDE_CHECKPOINTS = ['CheckpointWide', 'PlaneCheckpointWide'];
+
   function fxStep(carId, heap, stateBuffer) {
     const c = cars.get(carId);
+    if (c && c.gates.length) heap = gateStep(c, carId, heap, stateBuffer);
     if (TEST && TEST.bot && c) {
       const S = new DataView(stateBuffer),
         p = 12 + (S.getUint8(11) & 2 ? 3 : 0) + 2;
@@ -2329,8 +2666,8 @@ self.TM = (() => {
         q = c.zones[i],
         wet = q.type == 'Water' || q.type == 'Shallow',
         // water by the car's middle; every effect from the first touch of the car's hull or wheels (fxTouch)
-        hit = wet ? x >= q.min[0] && x <= q.max[0] && y >= q.min[1] && y <= q.max[1] && z >= q.min[2] && z <= q.max[2] : fxTouch(q, x, y, z, sqx, sqy, sqz, sqw);
-      if (wet && x >= q.min[0] && x <= q.max[0] && z >= q.min[2] && z <= q.max[2] && y >= q.min[1] - 1 && y <= q.surface + 3) water = q;
+        hit = wet ? zoneHas(q, x, y, z) : fxTouch(q, x, y, z, sqx, sqy, sqz, sqw);
+      if (wet && y >= q.min[1] - 1 && y <= q.surface + 3 && zoneHas(q, x, y, z, true)) water = q;
       if (!hit) {
         inside.delete(i);
         if (q.hold) delete c.holds[i];
@@ -3483,7 +3820,7 @@ self.TM = (() => {
           y = (uint(sy) + minY) / half,
           z = (uint(sz) + minZ) / half,
           b = t[n++],
-          rot = b & 3,
+          rot = (b & 3) + (b & HALF_TURN ? 0.5 : 0),
           axis = (b >> 2) & 7;
         if (!(axis in ctx.axes)) return null;
         const color = t[n++];
@@ -3609,6 +3946,18 @@ self.TM = (() => {
     SAVE_PREFIX,
     EXPORT_PREFIX,
     HALF_STEPS,
+    // 45 degree turns (rotation 0.5, 1.5, 2.5, 3.5): see rotM
+    HALF_TURN,
+    isHalf,
+    nextTurn,
+    turnPart,
+    halfTurns,
+    rotM,
+    quat,
+    turnTiles,
+    stockShape,
+    FAR_CHECKPOINT,
+    zoneHas,
     fineOk,
     cellsOf,
     halfSteps,

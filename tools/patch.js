@@ -36,6 +36,18 @@ apply('index.html', [
 ]);
 
 apply('main.bundle.js', [
+  // 45 degree turns: rotation 0.5, 1.5, 2.5 or 3.5 is a part turned by an eighth. Only BE1 codes carry them (HALF_TURN bit).
+  ['45 degree quaternion', 'return a[t][e].clone();', 'return e % 1 != 0 ? new i.PTz(...self.TM.quat(e, t)) : a[t][e].clone();'],
+  [
+    '45 degree tiles',
+    'return new s((0, r.gn)(this, i, "f").map(([n, i, r]) => a.sR(n, i, r, e, t)));',
+    'return e % 1 != 0\n              ? new s(self.TM.turnTiles((0, r.gn)(this, i, "f"), e, t))\n              : new s((0, r.gn)(this, i, "f").map(([n, i, r]) => a.sR(n, i, r, e, t)));',
+  ],
+  [
+    '45 degree rotation byte',
+    'e.push(255 & ((3 & s.rotation) | ((7 & s.rotationAxis) << 2)), 255 & s.color),',
+    'e.push(255 & ((3 & s.rotation) | ((7 & s.rotationAxis) << 2) | (s.rotation % 1 != 0 ? self.TM.HALF_TURN : 0)), 255 & s.color),',
+  ],
   // tm_cull.js: each part type in spatial chunks the camera can skip, and Low performance mode (from NSWS).
   ["track meshes in chunks", "              const l = new b.ZLX(n.geometry, n.material, o.length);\n              ((l.matrixAutoUpdate = !1),\n                (l.matrixWorldAutoUpdate = !1),\n                (l.frustumCulled = !1),\n                (l.castShadow = i),\n                (l.receiveShadow = !0));\n              for (let e = 0; e < o.length; ++e) l.setMatrixAt(e, o[e].matrix);\n              if (\n                ((0, v.gn)(this, r, \"f\").scene.add(l),\n                (0, v.gn)(this, p, \"f\").push({ trackPartId: e.configuration.id, color: t, mesh: l }),\n                null != a)\n              ) {\n                const n = new M.t(l, a);\n                (n.update(new b.Zcv(new b.Pq0(0, 1, 0), 0), s),\n                  (0, v.gn)(this, r, \"f\").scene.add(n),\n                  (0, v.gn)(this, p, \"f\").push({ trackPartId: e.configuration.id, color: t, mesh: n }));\n              }\n", "              // tm_cull.js: the parts in chunks the camera can skip; Low performance mode drops their flat shadows.\n              const all = o;\n              for (const o of self.TM.cull.split(all, n.geometry)) {\n                const l = new b.ZLX(n.geometry, n.material, o.length);\n                ((l.matrixAutoUpdate = !1),\n                  (l.matrixWorldAutoUpdate = !1),\n                  (l.frustumCulled = !0),\n                  (l.castShadow = i),\n                  (l.receiveShadow = !0));\n                for (let e = 0; e < o.length; ++e) l.setMatrixAt(e, o[e].matrix);\n                // Penalty grass tufts (TM.tufts): their own meshes, children of this one.\n                if (n.userData.tufts)\n                  self.TM.tufts.beside({ InstancedMesh: b.ZLX, Matrix4: b.kn4 }, (0, v.gn)(this, r, \"f\").scene, l, n.userData.tufts.geometry, n.userData.tufts.material);\n                if (\n                  ((0, v.gn)(this, r, \"f\").scene.add(l),\n                  self.TM.cull.add((0, v.gn)(this, r, \"f\").scene, l),\n                  (0, v.gn)(this, p, \"f\").push({ trackPartId: e.configuration.id, color: t, mesh: l }),\n                  null != a && !self.TM.cull.low)\n                ) {\n                  const n = new M.t(l, a);\n                  (n.update(new b.Zcv(new b.Pq0(0, 1, 0), 0), s),\n                    self.TM.cull.flat(n, l),\n                    (0, v.gn)(this, r, \"f\").scene.add(n),\n                    (0, v.gn)(this, p, \"f\").push({ trackPartId: e.configuration.id, color: t, mesh: n }));\n                }\n              }\n"],
   // A No engine plate: the throttle doesn't rev the engine or spin the wheels in the air (tm_hud.js knows the effects).
@@ -289,7 +301,7 @@ apply('main.bundle.js', [
         });
         const M = class {
           hasExtendedParts() {
-            return (0, d.gn)(this, o, "f").some((e) => e > 255);
+            return (0, d.gn)(this, o, "f").some((e) => e > 255) || self.TM.halfTurns(this);
           }
           constructor(e, t) {
             (i.add(this),
@@ -457,6 +469,78 @@ apply('main.bundle.js', [
 ]);
 
 apply('112.bundle.js', [
+  // 45 degree turns. R and the rotate button step by 45 degrees while the step button says so; a pasted selection
+  // keeps to whole quarter turns, because its parts sit on the tile grid.
+  [
+    '45 degree rotate key',
+    '((0, i.GG)(this, ln, ((0, i.gn)(this, ln, "f") + 1) % 4, "f"),\n                          ((0, i.gn)(this, Ge, "f").rotation',
+    '((0, i.GG)(this, ln, self.TM.nextTurn((0, i.gn)(this, ln, "f"), !!self.__beRot45 && null == (0, i.gn)(this, Wn, "f")), "f"),\n                          ((0, i.gn)(this, Ge, "f").rotation',
+  ],
+  [
+    '45 degree rotate button',
+    '((0, i.GG)(this, ln, ((0, i.gn)(this, ln, "f") + 1) % 4, "f"),\n                    ((0, i.gn)(this, Ge, "f").rotation',
+    '((0, i.GG)(this, ln, self.TM.nextTurn((0, i.gn)(this, ln, "f"), !!self.__beRot45 && null == (0, i.gn)(this, Wn, "f")), "f"),\n                    ((0, i.gn)(this, Ge, "f").rotation',
+  ],
+  [
+    '45 degree paste',
+    `const { rotation: a, rotationAxis: r } = P.Dr(
+                s.rotation,
+                s.rotationAxis,
+                (0, i.gn)(this, ln, "f"),
+                (0, i.gn)(this, cn, "f"),
+              ),
+              h = P.yV(
+                s.offset.x,
+                s.offset.y,
+                s.offset.z,
+                (0, i.gn)(this, ln, "f"),`,
+    `const { rotation: a, rotationAxis: r } = self.TM.turnPart(
+                P.Dr,
+                s.rotation,
+                s.rotationAxis,
+                Math.floor((0, i.gn)(this, ln, "f")),
+                (0, i.gn)(this, cn, "f"),
+              ),
+              h = P.yV(
+                s.offset.x,
+                s.offset.y,
+                s.offset.z,
+                Math.floor((0, i.gn)(this, ln, "f")),`,
+  ],
+  [
+    '45 degree paste ghost',
+    'const t = P.hT((0, i.gn)(this, ln, "f"), (0, i.gn)(this, cn, "f")),\n                e = new w.Pq0(',
+    'const t = P.hT(\n                  null != (0, i.gn)(this, Wn, "f") ? Math.floor((0, i.gn)(this, ln, "f")) : (0, i.gn)(this, ln, "f"),\n                  (0, i.gn)(this, cn, "f"),\n                ),\n                e = new w.Pq0(',
+  ],
+  [
+    '45 degree step button',
+    '(0, i.gn)(this, mt, "f").appendChild(u),',
+    `(() => {
+              const row = document.createElement("div"),
+                step = document.createElement("button"),
+                label = document.createElement("span");
+              ((row.className = "be-turn"),
+                (step.className = "rotate be-step"),
+                (step.title = "Rotation step"),
+                (self.__beRot45 = !1),
+                (label.innerHTML = '90°<small>step</small>'),
+                step.appendChild(label),
+                step.addEventListener("click", () => {
+                  (e.playUIClick(),
+                    (self.__beRot45 = !self.__beRot45),
+                    (label.innerHTML = (self.__beRot45 ? "45°" : "90°") + "<small>step</small>"),
+                    step.classList.toggle("selected", self.__beRot45));
+                }),
+                row.appendChild(u),
+                row.appendChild(step),
+                (0, i.gn)(this, mt, "f").appendChild(row));
+            })(),`,
+  ],
+  [
+    '45 degree step button style',
+    '.editor-side-toolbar-ui button.rotate > span {',
+    '.editor-side-toolbar-ui > .be-turn { display: flex; flex-direction: row; } .editor-side-toolbar-ui button.be-step { width: 50px; } .editor-side-toolbar-ui.touch button.be-step { width: 60px; } .editor-side-toolbar-ui button.be-step.selected { background-color: rgba(37, 54, 105, 0.75); } .editor-side-toolbar-ui button.be-step > span { flex-direction: column; line-height: 1.1; } .editor-side-toolbar-ui button.be-step small { font-size: 11px; opacity: 0.8; } .editor-side-toolbar-ui button.rotate > span {',
+  ],
   // Track settings: Clear all and restart, asking whether to save the current track first.
   ["track settings: clear argument", "        constructor(t, e, n, s, o, a, r, h) {\n          (zt.set(this, void 0), Nt.set(this, void 0), St.set(this, null), Tt.set(this, void 0));", "        constructor(t, e, n, s, o, a, r, h, clear = null) {\n          (zt.set(this, void 0), Nt.set(this, void 0), St.set(this, null), Tt.set(this, void 0));"],
   ["track settings: clear button", "              L.appendChild((0, i.gn)(this, St, \"f\"))),\n            window.addEventListener(", "              L.appendChild((0, i.gn)(this, St, \"f\"))),\n            null != clear &&\n              (() => {\n                // Clear all and restart: a new, unnamed track, after asking whether to save this one first.\n                const row = document.createElement(\"div\");\n                ((row.className = \"button-wrapper\"), d.appendChild(row));\n                const button = (parent, icon, text, onClick, disabled = !1) => {\n                  const b = document.createElement(\"button\");\n                  ((b.className = \"button\"),\n                    (b.disabled = disabled),\n                    (b.innerHTML = '<img class=\"button-icon\" src=\"images/' + icon + '\"> '),\n                    b.append(document.createTextNode(text)),\n                    b.addEventListener(\"click\", () => {\n                      (t.playUIClick(), onClick());\n                    }),\n                    parent.appendChild(b));\n                };\n                button(row, \"delete.svg\", \"Clear all and restart\", () => {\n                  const name = m.value.trim(),\n                    shown = [f, L, row];\n                  for (const el of shown) el.style.display = \"none\";\n                  const ask = document.createElement(\"section\");\n                  ((ask.className = \"content\"), d.appendChild(ask));\n                  const box = document.createElement(\"div\");\n                  ((box.className = \"setting\"), ask.appendChild(box));\n                  const title = document.createElement(\"label\");\n                  ((title.className = \"title\"),\n                    (title.textContent = \"Do you want to save the current track before everything is cleared?\"),\n                    box.appendChild(title));\n                  if (name.length == 0) {\n                    const hint = document.createElement(\"p\");\n                    ((hint.textContent = \"Give it a track name first to save it.\"),\n                      (hint.style.cssText = \"margin: 10px 0 0; font-size: 24px; color: var(--text-color); opacity: 0.6\"),\n                      box.appendChild(hint));\n                  }\n                  const buttons = document.createElement(\"div\");\n                  ((buttons.className = \"button-wrapper\"), d.appendChild(buttons));\n                  // Every button after the first floats right, so Save ends up rightmost.\n                  (button(buttons, \"cancel.svg\", e.get(\"Cancel\"), () => {\n                    (ask.remove(), buttons.remove());\n                    for (const el of shown) el.style.display = \"\";\n                  }),\n                    button(buttons, \"save.svg\", e.get(\"Save\"), () => clear(name, s), name.length == 0),\n                    button(buttons, \"delete.svg\", \"Don't save\", () => clear(null, s)));\n                });\n              })(),\n            window.addEventListener("],
@@ -855,6 +939,21 @@ apply('112.bundle.js', [
   apply(file, [
     ['part ids', '(t[(t.PlaneCorner = 189)] = "PlaneCorner"));', '(t[(t.PlaneCorner = 189)] = "PlaneCorner"),\n          self.TM.addEnum(t));'],
     ['categories', '(t[(t.Sign = 8)] = "Sign"));', `(t[(t.Sign = 8)] = "Sign"),\n          ${FAMILIES}.forEach((n, f) => (t[(t[n] = 9 + f)] = n)));`],
+    // 45 degree turns: rotation 0.5, 1.5, 2.5 or 3.5 is a part turned by an eighth.
+    ['45 degree start', 'return eo[e][t].clone();', 'return t % 1 != 0 ? new D(...self.TM.quat(t, e)) : eo[e][t].clone();'],
+    [
+      '45 degree tiles',
+      `rotated(t, e) {
+          return new so(`,
+      `rotated(t, e) {
+          if (t % 1 != 0) return new so(self.TM.turnTiles(ji(this, ro, "f"), t, e));
+          return new so(`,
+    ],
+    [
+      'stock shapes for 45 degree parts',
+      't.ccall("free", "void", ["number"], [A]));',
+      't.ccall("free", "void", ["number"], [A]),\n                      self.TM.stockShape?.(c.id, c.vertices, c.detector));',
+    ],
     [
       'part class',
       `constructor(t, e, i, r, s, n, a = null, o = null) {
@@ -924,7 +1023,7 @@ apply('112.bundle.js', [
       `function s(e, i, r, s, n) {
             const a = t.ccall("malloc", "number", ["number"], [4 * i.length]);`,
       `function s(e, i, r, s, n) {
-            const tmCar = self.TM.prepareCar(e, i, r, s, (t, e, i) => Ao(t).tiles.rotated(e, i));
+            const tmCar = self.TM.prepareCar(e, i, r, s, (t, e, i) => Ao(t).tiles.rotated(e, i), t);
             i = tmCar.vertices;
             const a = t.ccall("malloc", "number", ["number"], [4 * i.length]);`,
     ],
@@ -934,7 +1033,7 @@ apply('112.bundle.js', [
       `(s.forEachPart((t, e, i, r, s, n, a, o) => {
               (c.setUint8(h, r),`,
       `(s.forEachPart((t, e, i, r, s, n, a, o) => {
-              if (((r = self.TM.physicsId(r)), null == r)) return;
+              if (((r = self.TM.physicsId(r, s)), null == r)) return;
               (c.setUint8(h, r),`,
     ],
     [

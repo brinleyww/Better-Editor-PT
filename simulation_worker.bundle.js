@@ -11073,7 +11073,7 @@ importScripts("tm_parts.js", "tm_runtime.js");
           ],
         ];
       function io(t, e) {
-        return eo[e][t].clone();
+        return t % 1 != 0 ? new D(...self.TM.quat(t, e)) : eo[e][t].clone();
       }
       var ro;
       class so {
@@ -11084,6 +11084,7 @@ importScripts("tm_parts.js", "tm_runtime.js");
           Xi(this, ro, e, "f");
         }
         rotated(t, e) {
+          if (t % 1 != 0) return new so(self.TM.turnTiles(ji(this, ro, "f"), t, e));
           return new so(
             ji(this, ro, "f").map(([i, r, s]) =>
               (function (t, e, i, r, s) {
@@ -17155,7 +17156,8 @@ importScripts("tm_parts.js", "tm_runtime.js");
                           null != c.startOffset ? c.startOffset[2] : 0,
                         ],
                       ),
-                      t.ccall("free", "void", ["number"], [A]));
+                      t.ccall("free", "void", ["number"], [A]),
+                      self.TM.stockShape?.(c.id, c.vertices, c.detector));
                   }
                   if (r)
                     if (self.requestAnimationFrame) {
@@ -17323,7 +17325,7 @@ importScripts("tm_parts.js", "tm_runtime.js");
           }
           for (const t of $o) r(t);
           function s(e, i, r, s, n) {
-            const tmCar = self.TM.prepareCar(e, i, r, s, (t, e, i) => Ao(t).tiles.rotated(e, i));
+            const tmCar = self.TM.prepareCar(e, i, r, s, (t, e, i) => Ao(t).tiles.rotated(e, i), t);
             i = tmCar.vertices;
             const a = t.ccall("malloc", "number", ["number"], [4 * i.length]);
             if ("number" != typeof a || 0 == a)
@@ -17335,7 +17337,7 @@ importScripts("tm_parts.js", "tm_runtime.js");
             let h = l;
             const c = new DataView(t.HEAPU8.buffer);
             (s.forEachPart((t, e, i, r, s, n, a, o) => {
-              if (((r = self.TM.physicsId(r)), null == r)) return;
+              if (((r = self.TM.physicsId(r, s)), null == r)) return;
               (c.setUint8(h, r),
                 h++,
                 c.setInt32(h, t, !0),

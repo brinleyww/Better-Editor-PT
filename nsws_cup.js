@@ -249,7 +249,7 @@
     }
 
     function travelOf(rot, axis) {
-        const M = self.TM.data.rotations[axis][rot];
+        const M = self.TM.rotM ? self.TM.rotM(axis, rot) : self.TM.data.rotations[axis][rot];
         return [-M[2], -M[5], -M[8]];
     }
     // The rotation (about +Y) whose travel is (tx, tz).
@@ -506,7 +506,8 @@
     function inLine(ctx, node, id) {
         const p = node.part;
         const t = travelOf(p.rotation, p.rotationAxis);
-        if (Math.abs(t[1]) > 0.5) return null;
+        // A gate turned by 45 degrees has no straight line on the grid.
+        if (Math.abs(t[1]) > 0.5 || p.rotation % 1) return null;
         const dir = id === FINISH ? 1 : -1;
         for (let k = 1; k <= 8; k++) {
             const g = putStock(ctx, id, p.x + Math.round(t[0]) * BLOCK * k * dir, p.y, p.z + Math.round(t[2]) * BLOCK * k * dir, rotationFor(Math.round(t[0]), Math.round(t[2])));

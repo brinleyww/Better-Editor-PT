@@ -461,7 +461,8 @@ self.TM.tools = (() => {
   function gatesOf(track) {
     try {
       return track.getCheckpoints().map((g) => {
-        const turn = ROT[g.rotationAxis]?.[g.rotation] ?? [0, 0, 0, 1],
+        // A gate turned 45 degrees (rotation 0.5, 1.5, ...) isn't in the table: tm_runtime.js turns it.
+        const turn = (g.rotation % 1 ? self.TM?.quat?.(g.rotation, g.rotationAxis) : ROT[g.rotationAxis]?.[g.rotation]) ?? [0, 0, 0, 1],
           quat = qMul(turn, [0, 1, 0, 0]),
           d = g.detector?.center,
           c = Array.isArray(d) ? d : d ? [d.x, d.y, d.z] : [0, 0, 0],

@@ -1,5 +1,16 @@
 [
     {
+        "id": 35,
+        "version": "35.21",
+        "changes": [
+            "Blocks can be turned 45 degrees: press the new 90° step button next to Rotate so it says 45°, then R turns the block by 45 degrees at a time",
+            "Every block works at 45 degrees, including starts, checkpoints and finishes: checkpoints count, respawns put you back on the gate facing the right way, and the finish still needs every checkpoint",
+            "Turn the step back to 90° and the next R snaps the block back onto the grid",
+            "From checkpoint works on 45 degree checkpoints too",
+            "Copied selections still turn 90 degrees at a time"
+        ]
+    },
+    {
         "id": 34,
         "version": "35.20",
         "changes": [

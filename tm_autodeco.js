@@ -84,10 +84,11 @@
     }
     const rotCache = new Map();
     function tiles(id, rot = 0, axis = 0) {
-      const k = id * 24 + rot * 6 + axis;
+      const k = id * 48 + rot * 12 + axis;
       let t = rotCache.get(k);
       if (!t) {
-        t = localTiles(id).map(([x, y, z]) => sR(x, y, z, rot, axis));
+        // A part turned by 45 degrees (rot 0.5, 1.5, ...) takes every tile its turned tiles overlap.
+        t = rot % 1 ? root.TM.turnTiles(localTiles(id), rot, axis) : localTiles(id).map(([x, y, z]) => sR(x, y, z, rot, axis));
         rotCache.set(k, t);
       }
       return t;
@@ -790,7 +791,7 @@
       // A ground piece fixes the heights at its cell's corners (in its own lattice) for the slopes round it.
       function noteGround(p, floor) {
         const prof = PROFILE[STOCK_NAME[p.id]];
-        if (!prof || (p.axis || 0) != 0) return;
+        if (!prof || (p.axis || 0) != 0 || (p.rot || 0) % 1) return;
         for (const [dx, dz, ...h] of prof) {
           let ox = dx,
             oz = dz;
@@ -839,7 +840,7 @@
       const islandRoad = []; // cells of road high in the air, with the layer its ground's top is at
       for (const p of parts) {
         // Stock ground only goes on whole steps: the passes below put it under road on half steps.
-        if (!isRoad(p.id) || (p.axis || 0) != 0 || !onSteps(p)) continue;
+        if (!isRoad(p.id) || (p.axis || 0) != 0 || !onSteps(p) || (p.rot || 0) % 1) continue;
         const ts = worldTiles(p);
         const lowest = Math.min(...ts.map((t) => t[1])),
           highest = Math.max(...ts.map((t) => t[1]));

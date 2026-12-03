@@ -25831,7 +25831,7 @@
           ],
         ];
         function s(e, t) {
-          return a[t][e].clone();
+          return e % 1 != 0 ? new i.PTz(...self.TM.quat(e, t)) : a[t][e].clone();
         }
         function o(e, t, n, i, a) {
           if (a == r.A.YNegative || a == r.A.XNegative || a == r.A.ZNegative)
@@ -32747,7 +32747,9 @@
             (0, r.GG)(this, i, t, "f");
           }
           rotated(e, t) {
-            return new s((0, r.gn)(this, i, "f").map(([n, i, r]) => a.sR(n, i, r, e, t)));
+            return e % 1 != 0
+              ? new s(self.TM.turnTiles((0, r.gn)(this, i, "f"), e, t))
+              : new s((0, r.gn)(this, i, "f").map(([n, i, r]) => a.sR(n, i, r, e, t)));
           }
           forEach(e) {
             for (let t = 0; t < (0, r.gn)(this, i, "f").length; t++) {
@@ -32958,7 +32960,7 @@
                       : 3 == A
                         ? e.push(255 & l, (l >>> 8) & 255, (l >>> 16) & 255)
                         : 4 == A && e.push(255 & l, (l >>> 8) & 255, (l >>> 16) & 255, (l >>> 24) & 255),
-                  e.push(255 & ((3 & s.rotation) | ((7 & s.rotationAxis) << 2)), 255 & s.color),
+                  e.push(255 & ((3 & s.rotation) | ((7 & s.rotationAxis) << 2) | (s.rotation % 1 != 0 ? self.TM.HALF_TURN : 0)), 255 & s.color),
                   T.bK.includes(r))
                 ) {
                   if (null == s.checkpointOrder) throw new Error("Checkpoint has no checkpoint order");
@@ -32993,7 +32995,7 @@
         });
         const M = class {
           hasExtendedParts() {
-            return (0, d.gn)(this, o, "f").some((e) => e > 255);
+            return (0, d.gn)(this, o, "f").some((e) => e > 255) || self.TM.halfTurns(this);
           }
           constructor(e, t) {
             (i.add(this),

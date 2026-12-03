@@ -135,6 +135,8 @@ self.TM.water = (() => {
             W[c * 4 + r] = m ? w[r] * m[c * 4] + w[4 + r] * m[c * 4 + 1] + w[8 + r] * m[c * 4 + 2] + w[12 + r] * m[c * 4 + 3] : w[c * 4 + r];
         // Only blocks standing upright have level water; one on its side or upside down keeps its sides.
         if (Math.abs(W[5] - 1) > 1e-3 || Math.abs(W[1]) > 1e-3 || Math.abs(W[9]) > 1e-3) continue;
+        // A block turned by 45 degrees has no axis-aligned box to join with: it keeps its sides too.
+        if (Math.abs(W[0] * W[8]) > 1e-3) continue;
         for (const [x0, z0, x1, z1, bot, top] of local) {
           const ax = W[0] * x0 + W[8] * z0 + W[12],
             az = W[2] * x0 + W[10] * z0 + W[14],
@@ -945,6 +947,8 @@ self.TM.water = (() => {
         for (let q = 0; q < 4; q++)
           for (let r = 0; r < 4; r++)
             W[q * 4 + r] = m ? w[r] * m[q * 4] + w[4 + r] * m[q * 4 + 1] + w[8 + r] * m[q * 4 + 2] + w[12 + r] * m[q * 4 + 3] : w[q * 4 + r];
+        // A block turned by 45 degrees has no axis-aligned box: it is drawn whole, on its own, without the frame.
+        if ([0, 4, 8].some((c) => Math.abs(W[c] * W[c + 1]) + Math.abs(W[c] * W[c + 2]) + Math.abs(W[c + 1] * W[c + 2]) > 1e-3)) continue;
         const lo = [],
           hi = [];
         for (let r = 0; r < 3; r++) {
