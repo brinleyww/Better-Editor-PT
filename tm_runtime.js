@@ -2091,6 +2091,73 @@ self.TM = (() => {
     if (!held && (u[o] & 15) != bits(c.ctl)) return;
     u[o] = (u[o] & ~15) | bits(r);
   }
+  // Testing from a checkpoint (the editor, tm_tools.js), the way Trackmania respawns: the car comes back at the
+  // checkpoint's respawn point with the speed, race time and checkpoints it had when it went through. Car: frames at +172 (the
+  // physics has more frame counts at +668 and +828; setting those on a new car ran the wasm out of bounds),
+  // next checkpoint +176, respawn record +180 (36 bytes: position, pad, quaternion, checkpoint
+  // count; the physics makes a new one at every checkpoint, so its bytes are copied), body +36: transform +4 (rows 16
+  // bytes apart, origin +52), its interpolated copy +68, velocity +312 and +132, spin +328 and +148.
+  const cpLast = new Map();
+  // The player's car passed a checkpoint this frame: what to start a new car with there, or null.
+  function cpCapture(carId, heap, stateBuffer) {
+    const s = new DataView(stateBuffer),
+      flags = s.getUint8(11),
+      cp = s.getUint16(12 + (flags & 2 ? 3 : 0), true),
+      last = cpLast.get(carId) ?? 0;
+    cpLast.set(carId, cp);
+    if (cp <= last || flags & 2) return null;
+    const U = new Uint32Array(heap.buffer),
+      I = new Int32Array(heap.buffer),
+      F = new Float32Array(heap.buffer),
+      car = carPointer(U, carId),
+      rec = car ? U[(car + 180) >> 2] : 0,
+      body = car ? U[(car + 36) >> 2] : 0;
+    if (!rec || !body) return null;
+    const v = (body + 312) >> 2;
+    return {
+      cp,
+      kmh: s.getFloat32(7, true),
+      frames: I[(car + 172) >> 2],
+      respawn: Array.from(I.subarray(rec >> 2, (rec >> 2) + 9)),
+      vel: [F[v], F[v + 1], F[v + 2]],
+      fx: fxSave(carId),
+    };
+  }
+  // A new car's first frame: put it at sp.pos / sp.quat moving forward at sp.speed (units/s), with the race time,
+  // checkpoints and respawn record of sp. malloc(n): the wasm's.
+  function cpSpawn(carId, heap, sp, malloc) {
+    const U = new Uint32Array(heap.buffer),
+      I = new Int32Array(heap.buffer),
+      F = new Float32Array(heap.buffer),
+      car = carPointer(U, carId),
+      body = car ? U[(car + 36) >> 2] : 0;
+    if (!body) return false;
+    const [x, y, z, w] = sp.quat,
+      rows = [
+        [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+        [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+        [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+      ],
+      fwd = [rows[0][2], rows[1][2], rows[2][2]];
+    for (const at of [body + 4, body + 68]) {
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) F[(at >> 2) + 4 * r + k] = rows[r][k];
+      for (let k = 0; k < 3; k++) F[(at >> 2) + 12 + k] = sp.pos[k];
+    }
+    for (let k = 0; k < 3; k++) {
+      F[((body + 312) >> 2) + k] = F[((body + 132) >> 2) + k] = fwd[k] * sp.speed;
+      F[((body + 328) >> 2) + k] = F[((body + 148) >> 2) + k] = 0;
+    }
+    I[(car + 172) >> 2] = sp.frames;
+    I[(car + 176) >> 2] = sp.next;
+    if (sp.respawn) {
+      let rec = U[(car + 180) >> 2];
+      if (!rec) U[(car + 180) >> 2] = rec = malloc(36);
+      if (rec) I.set(sp.respawn, rec >> 2);
+    }
+    cpLast.set(carId, sp.next);
+    if (sp.fx) fxLoad(carId, sp.fx);
+    return true;
+  }
   // Slow motion: the car only gets every other physics frame while the race clock keeps counting, so it moves at half speed.
   // Returns the held state for a skipped frame, or null to run the frame normally.
   function fxSkip(carId, heap) {
@@ -3516,6 +3583,8 @@ self.TM = (() => {
     fxSave,
     fxLoad,
     fxRecord,
+    cpCapture,
+    cpSpawn,
     surfaces: SURFACES,
     // For the page: the cars (VEHICLES[name].look has the hints for drawing them), which gate gives which car, and the
     // tyre model itself (TYRES: the page steps its tyres with the same code). The page works out the car the same way: a

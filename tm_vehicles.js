@@ -872,7 +872,8 @@ self.TM.vehicles = (() => {
   const enter = (q, s, x0, y0, z0) => (typeof TM.fxTouch == 'function' ? (touch(q, s) ? 1 : -1) : entry(q, x0, y0, z0, s.position.x, s.position.y, s.position.z));
 
   function restart(c, s) {
-    c.vehicle = c.cpVehicle = 'Stadium';
+    // A Test from a checkpoint (tm_tools.js) starts as the car it was there.
+    c.vehicle = c.cpVehicle = c.car?.__beSpawnVehicle ?? 'Stadium';
     c.inside.fill(0);
     c.n = s.nextCheckpointIndex;
     c.x = s.position.x;

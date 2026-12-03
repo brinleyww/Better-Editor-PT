@@ -17235,7 +17235,9 @@ importScripts("tm_parts.js", "tm_runtime.js");
                       controls: r,
                       userControls: n,
                       hasStarted: !1,
-                      frames: 0,
+                      // A Test from a checkpoint (tm_tools.js): the car starts there, on the race time it had passing it.
+                      frames: null != n && null != t.beSpawn ? t.beSpawn.frames : 0,
+                      beSpawn: null != n ? (t.beSpawn ?? null) : null,
                       targetSimulationFrames: null,
                       isPaused: !1,
                     }));
@@ -17395,6 +17397,8 @@ importScripts("tm_parts.js", "tm_runtime.js");
             const tmHeld = self.TM.fxSkip(e.id, t.HEAPU8);
             // The recording is made from the state's controls: the keys pressed, not the ones fxControls changed.
             if (null != tmHeld) return (self.TM.fxRecord?.(e.id, tmHeld, !0), tmHeld);
+            null != e.beSpawn &&
+              (self.TM.cpSpawn(e.id, t.HEAPU8, e.beSpawn, (n) => t.ccall("malloc", "number", ["number"], [n])), (e.beSpawn = null));
             t.ccall(
               "updateCarModel",
               "void",
@@ -17404,6 +17408,10 @@ importScripts("tm_parts.js", "tm_runtime.js");
             const tmState = new Uint8Array(t.HEAPU8.buffer, i, 227).slice().buffer;
             self.TM.fxStep(e.id, t.HEAPU8, tmState);
             self.TM.fxRecord?.(e.id, tmState);
+            if (null != e.userControls) {
+              const cp = self.TM.cpCapture(e.id, t.HEAPU8, tmState);
+              null != cp && postMessage({ beCp: cp });
+            }
             return tmState;
           }
           (($o.length = 0), (onmessage = r));

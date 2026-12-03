@@ -1,5 +1,15 @@
 [
     {
+        "id": 34,
+        "version": "35.20",
+        "changes": [
+            "New From checkpoint button beside Test: click a checkpoint and the Test starts there, like a respawn in Trackmania",
+            "The car starts with the speed, race time and car you had going through that checkpoint in your last Test",
+            "Each checkpoint shows a tag with that speed and time while you pick; one you haven't driven through yet starts from a standstill",
+            "Restarting goes back to the same checkpoint, and a run from a checkpoint never counts as a personal best"
+        ]
+    },
+    {
         "id": 33,
         "version": "35.19",
         "changes": [

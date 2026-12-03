@@ -25589,6 +25589,7 @@
               }),
               (0, r.gn)(this, h, "f").addEventListener("message", (e) => {
                 const t = e.data;
+                null != t.beCp && self.TM.tools?.cpCross?.(t.beCp);
                 switch (t.messageType) {
                   case o.VerifyResult: {
                     const e = t.carId,
@@ -25672,18 +25673,20 @@
               trackData: i.toSaveString(),
               carId: g,
               carRecording: s?.serialize() ?? null,
-            };
+              beSpawn: null == s ? (e.beSpawn ?? null) : null,
+            },
+            sp = null == s ? e.beSpawn : null;
             return (
               (0, r.gn)(this, h, "f").postMessage(m),
               {
                 id: g,
                 carState: {
-                  frames: 0,
-                  speedKmh: 0,
+                  frames: sp?.frames ?? 0,
+                  speedKmh: 3.6 * (sp?.speed ?? 0),
                   hasStarted: !1,
                   finishFrames: null,
-                  nextCheckpointIndex: 0,
-                  hasCheckpointToRespawnAt: !1,
+                  nextCheckpointIndex: sp?.next ?? 0,
+                  hasCheckpointToRespawnAt: null != sp?.respawn,
                   position: { x: e.position.x, y: e.position.y, z: e.position.z },
                   quaternion: { x: e.quaternion.x, y: e.quaternion.y, z: e.quaternion.z, w: e.quaternion.w },
                   collisionImpulses: [],
@@ -42882,7 +42885,11 @@
               break;
             case "session-best":
               (c.classList.add("session-best"), (c.textContent = t.get("NEW SESSION BEST")));
+              break;
+            case "from-checkpoint":
+              (c.classList.add("session-best"), c.classList.remove("hidden"), (c.textContent = "FROM A CHECKPOINT"));
           }
+          const fromCp = "from-checkpoint" == s;
           (0, R.gn)(this, Ye, "f").appendChild(c);
           const h = document.createElement("div");
           ((h.className = "track-name"), (h.textContent = i), (0, R.gn)(this, Ye, "f").appendChild(h));
@@ -42909,16 +42916,12 @@
             (u.textContent = Ve.A.formatTimeString(r)),
             null == a)
           )
-            (c.classList.remove("hidden"),
-              (g.className = "hidden"),
-              (0, R.gn)(this, Je, "m", et).call(this, n));
+            ((g.className = "hidden"), fromCp || (c.classList.remove("hidden"), (0, R.gn)(this, Je, "m", et).call(this, n)));
           else {
             const e = r.difference(a);
             ((m.textContent = Ve.A.formatTimeString(e, !0)),
               e.isNegative()
-                ? (c.classList.remove("hidden"),
-                  (g.className = "difference"),
-                  (0, R.gn)(this, Je, "m", et).call(this, n))
+                ? ((g.className = "difference"), fromCp || (c.classList.remove("hidden"), (0, R.gn)(this, Je, "m", et).call(this, n)))
                 : (g.className = "difference red"));
           }
           if (null == o) A.className = "hidden";
@@ -46086,6 +46089,9 @@
           (0, R.gn)(this, jr, "m", bs).call(this);
           const i = (0, R.gn)(this, Qr, "f").getStartTransform();
           if (null == i) throw new Error("Start transform is null");
+          // A Test from a checkpoint (tm_tools.js): this car, and every restart, starts there.
+          const sp = null == (0, R.gn)(this, Wa, "f") ? self.TM.tools?.spawn?.() : null;
+          null != sp && (i.position.set(...sp.pos), i.quaternion.set(...sp.quat), (i.beSpawn = sp));
           const r = (0, R.GG)(this, Ya, ((t = (0, R.gn)(this, Ya, "f")), ++t), "f");
           let a;
           if (null != (0, R.gn)(this, Wa, "f")) {
@@ -46110,6 +46116,8 @@
           );
           return (
             (s.notificationAudioEnabled = !0),
+            (s.__beSpawned = null != sp),
+            (s.__beSpawnVehicle = sp?.fx?.cpVehicle ?? null),
             s.addResetCallback(() => {
               (((0, R.gn)(this, Da, "f").reset = !1),
                 (0, R.GG)(this, za, s.getControls().up || s.getControls().down, "f"),
@@ -46134,7 +46142,7 @@
                 r = e.getCarStyle();
               let a;
               const s = (0, R.gn)(this, $a, "f");
-              if (null == (0, R.gn)(this, $a, "f") || t.lessThan((0, R.gn)(this, $a, "f").time)) {
+              if (!e.__beSpawned && (null == (0, R.gn)(this, $a, "f") || t.lessThan((0, R.gn)(this, $a, "f").time))) {
                 if (
                   ((a = (async () => {
                     if ((0, R.gn)(this, ca, "f")) {
@@ -46186,7 +46194,8 @@
               } else a = Promise.resolve(null);
               const o = (0, R.gn)(this, es, "f");
               if (
-                ((null == (0, R.gn)(this, es, "f") || t.lessThan((0, R.gn)(this, es, "f").time)) &&
+                (!e.__beSpawned &&
+                  (null == (0, R.gn)(this, es, "f") || t.lessThan((0, R.gn)(this, es, "f").time)) &&
                   (0, R.GG)(this, es, { time: t, recording: i }, "f"),
                 null != (0, R.gn)(this, Wa, "f"))
               ) {
@@ -46262,7 +46271,7 @@
                     (0, R.gn)(this, pa, "f").name,
                     t,
                     s?.time ?? null,
-                    "personal-best",
+                    e.__beSpawned ? "from-checkpoint" : "personal-best",
                     l,
                     a,
                   ),

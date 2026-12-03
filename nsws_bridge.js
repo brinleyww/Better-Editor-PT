@@ -111,7 +111,8 @@
         hud.state = function (car, s) {
             const out = state.apply(this, arguments);
             const done = s?.finishFrames != null;
-            if (done && !finished.get(car) && car === player && testCode && parentOrigin) {
+            // A Test from a checkpoint (tm_tools.js) only drove part of the track.
+            if (done && !finished.get(car) && car === player && !car.__beSpawned && testCode && parentOrigin) {
                 const code = testCode;
                 // After this frame's finish callbacks, so the recording is the whole run.
                 setTimeout(() => sendRun(car, code, s.finishFrames), 0);

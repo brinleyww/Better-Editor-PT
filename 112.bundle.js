@@ -2832,7 +2832,20 @@
             x.addEventListener("click", () => {
               ((0, i.gn)(this, Ft, "f").playUIClick(), self.__beTestHook?.() || (0, i.gn)(this, Kt, "m", Hn).call(this));
             }),
-            k.appendChild(x),
+            k.appendChild(x));
+          // Test from checkpoint (tm_tools.js): click a checkpoint and the Test starts there, Trackmania respawn style.
+          const xc = document.createElement("button");
+          ((xc.className = "button"),
+            (xc.innerHTML = '<img class="button-icon" src="images/test.svg"> '),
+            xc.append("From checkpoint"),
+            (xc.title = "Test from a checkpoint, with the speed and time you had going through it in your last Test"),
+            xc.addEventListener("click", () => {
+              if (((0, i.gn)(this, Ft, "f").playUIClick(), self.TM.tools.picking())) return;
+              if (null == (0, i.gn)(this, jt, "f").getStartTransform()) return (0, i.gn)(this, Kt, "m", Hn).call(this);
+              "none" == self.TM.tools.pickCheckpoint((0, i.gn)(this, jt, "f"), () => (0, i.gn)(this, Kt, "m", Hn).call(this)) &&
+                (0, i.gn)(this, Kt, "m", Yn).call(this, "This track has no checkpoints", !1);
+            }),
+            k.appendChild(xc),
             (self.__beEditorCurrent = () => {
               const t = (0, i.gn)(this, un, "f"),
                 e = { name: t ?? "Unnamed Track", author: (0, i.gn)(this, mn, "f"), lastModified: (0, i.gn)(this, vn, "f") },
