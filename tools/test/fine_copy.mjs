@@ -1,6 +1,7 @@
 // Cut, copy and paste on the fine grid: the selection corners move in half steps, a paste of parts that may sit on half
 // steps (TM.fineOk) moves in half steps and up by half steps, a paste holding a stock part stays on whole steps, a cut
-// removes what its half-step box overlaps, and the small grid still uses whole corners.
+// removes what its half-step box overlaps, and the small grid still uses whole corners. The block is a corner wall drawn
+// only in the far corner of its one cell (+x, +z), and a box takes what is drawn (TM.partInBox), so the boxes reach there.
 // node tools/test/server.js 8123 & node tools/test/fine_copy.mjs   (TMPORT: the site's port, CDPPORT: Chrome's)
 import { openEditor, T } from './lib.mjs';
 // The editor camera and scene for projecting tiles to the screen (tm_tools.js gets them when the editor opens).
@@ -58,10 +59,10 @@ await move(0.5, 0, 0.5);
 const b0 = await box();
 check('copy corner on a half step', b0 && b0[0] == 1 && b0[2] == 1, b0);
 await click(0.5, 0, 0.5);
-await move(1, 0, 3);
+await move(2, 0, 4);
 const b1 = await box();
-check('copy box from half to whole corner', b1 && b1[3] == 1.5 && b1[5] == 3.5, b1);
-await click(1, 0, 3);
+check('copy box from half to whole corner', b1 && b1[3] == 2.5 && b1[5] == 4.5, b1);
+await click(2, 0, 4);
 const clip = await c.evaluate(`self.__beAssetEditor.clipboard()?.parts.map(p=>[p.id,p.offset.x,p.offset.y,p.offset.z])`);
 check('copied the two half-step blocks in the box', clip && clip.length == 2, clip);
 // Paste at a half step, raised by half a step.
@@ -91,7 +92,7 @@ const before3 = await parts();
 await key("KeyX", "x", true);
 
 // Two different pixels: a second click on the same pixel is taken as a double click.
-await click(0.5, 0.5, 2.5); await click(1, 0.5, 3);
+await click(0.5, 0.5, 2.5); await click(2, 0.5, 4);
 const after3 = await parts();
 const cut = before3.filter((p) => !after3.some((q) => q.join() == p.join()));
 check('cut takes the raised half-step block only', cut.length == 1 && cut[0][1] == 0.5 && cut[0][2] == 0.5 && cut[0][3] == 2.5, cut);

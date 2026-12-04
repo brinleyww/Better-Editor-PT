@@ -27099,9 +27099,7 @@
           getPartsWithin(e, t, n, i, r, a) {
             return (0, v.gn)(this, l, "f")
               .filter((s) =>
-                s.trackPartData.configuration.tiles.rotated(s.rotation, s.rotationAxis).some((o, l, c) =>
-                  self.TM.tileInBox(s.x + o, s.y + l, s.z + c, e, t, n, i, r, a),
-                ),
+                self.TM.partInBox(s, e, t, n, i, r, a),
               )
               .map((e) => ({
                 id: e.trackPartData.configuration.id,
@@ -27192,9 +27190,7 @@
             const o = [];
             for (let c = 0; c < (0, v.gn)(this, l, "f").length; ++c) {
               const h = (0, v.gn)(this, l, "f")[c];
-              h.trackPartData.configuration.tiles.rotated(h.rotation, h.rotationAxis).some((i, o, l) =>
-                self.TM.tileInBox(h.x + i, h.y + o, h.z + l, e, t, n, r, a, s),
-              ) &&
+              self.TM.partInBox(h, e, t, n, r, a, s) &&
                 (o.push({
                   id: h.trackPartData.configuration.id,
                   x: h.x,

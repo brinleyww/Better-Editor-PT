@@ -1365,6 +1365,148 @@ self.TM = (() => {
   const tileKeys = (x, y, z) => tileCells(x, y, z).map(([a, b, c]) => a + '|' + b + '|' + c);
   const spans = (v, lo, hi) => v < hi + 1 && v + 1 > lo;
   const tileInBox = (x, y, z, x0, y0, z0, x1, y1, z1) => spans(x, x0, x1) && spans(y, y0, y1) && spans(z, z0, z1);
+
+  // ---- cut and copy by shape ------------------------------------------------------------------------------------------
+  // The copy and cut box (tile corners as tileInBox) takes a part when what is drawn of it reaches into the box, not when
+  // one of its tile cells does: the empty inside of a turn or the air over a slope takes nothing. A part is drawn inside
+  // its own cells, so only the cells that overlap the box are looked in, and the next block's side lying on the box's edge
+  // never counts. A triangle counts when it goes into a cell's share of the box, or lies flat on one of that share's faces
+  // over some area (a road's deck on the box's floor); one that only meets a face along an edge or at a corner doesn't.
+  const SEL_EPS = 0.01;
+  // What is drawn of a part, 9 floats a triangle in its own frame: a stock part's merged models (its store entry keeps
+  // them as physicsShapeVertices), a new block's render meshes (tufts are only drawn on top, so left out). null while a
+  // new block's bytes are not here.
+  const selShapes = new Map();
+  function selTris(entry) {
+    const cfg = entry.configuration;
+    if (!cfg.tm) return entry.physicsShapeVertices ?? null;
+    let T = selShapes.get(cfg.id);
+    if (T) return T;
+    const p = byId.get(cfg.id);
+    if (!p || !hasBlocks([cfg.id])) return null;
+    let n = 0;
+    for (const m of p.m) n += m[4];
+    T = new Float32Array(n * 3);
+    let o = 0;
+    for (const m of p.m) {
+      const P = positions(m),
+        I = indices(m);
+      for (let i = 0; i < I.length; i++, o += 3) T.set(P.subarray(I[i] * 3, I[i] * 3 + 3), o);
+    }
+    selShapes.set(cfg.id, T);
+    return T;
+  }
+  // Does triangle T (9 numbers) meet the box at c with half sizes h? Separating axes: the box's, the triangle's normal
+  // and the nine edge-by-axis crosses. Touching counts.
+  const SV = [new Float64Array(3), new Float64Array(3), new Float64Array(3)],
+    SE = [new Float64Array(3), new Float64Array(3), new Float64Array(3)],
+    SA = new Float64Array(3);
+  function triHitsBox(T, c, h) {
+    for (let k = 0; k < 3; k++) for (let d = 0; d < 3; d++) SV[k][d] = T[k * 3 + d] - c[d];
+    for (let d = 0; d < 3; d++) {
+      const a = SV[0][d],
+        b = SV[1][d],
+        e = SV[2][d];
+      if (Math.min(a, b, e) > h[d] || Math.max(a, b, e) < -h[d]) return false;
+    }
+    for (let k = 0; k < 3; k++) for (let d = 0; d < 3; d++) SE[k][d] = SV[(k + 1) % 3][d] - SV[k][d];
+    const e0 = SE[0],
+      e1 = SE[1],
+      nx = e0[1] * e1[2] - e0[2] * e1[1],
+      ny = e0[2] * e1[0] - e0[0] * e1[2],
+      nz = e0[0] * e1[1] - e0[1] * e1[0],
+      s = nx * SV[0][0] + ny * SV[0][1] + nz * SV[0][2];
+    if (Math.abs(s) > h[0] * Math.abs(nx) + h[1] * Math.abs(ny) + h[2] * Math.abs(nz)) return false;
+    const a = SA;
+    for (const e of SE)
+      for (let d = 0; d < 3; d++) {
+        // the axis: unit d crossed with edge e
+        a[d] = 0;
+        a[(d + 1) % 3] = -e[(d + 2) % 3];
+        a[(d + 2) % 3] = e[(d + 1) % 3];
+        const r = h[0] * Math.abs(a[0]) + h[1] * Math.abs(a[1]) + h[2] * Math.abs(a[2]),
+          p0 = a[0] * SV[0][0] + a[1] * SV[0][1] + a[2] * SV[0][2],
+          p1 = a[0] * SV[1][0] + a[1] * SV[1][1] + a[2] * SV[1][2],
+          p2 = a[0] * SV[2][0] + a[1] * SV[2][1] + a[2] * SV[2][2];
+        if (Math.min(p0, p1, p2) > r || Math.max(p0, p1, p2) < -r) return false;
+      }
+    return true;
+  }
+  // Does world triangle T reach into region [lo, hi] (world units), as the section's comment says?
+  const SC = [0, 0, 0],
+    SH = [0, 0, 0];
+  function triInRegion(T, lo, hi) {
+    const e = SEL_EPS;
+    for (let d = 0; d < 3; d++) {
+      SC[d] = (lo[d] + hi[d]) / 2;
+      SH[d] = (hi[d] - lo[d]) / 2 - e;
+    }
+    if (triHitsBox(T, SC, SH)) return true;
+    // flat on a face: within e of its plane at all three corners, and over its inside (pulled in by e) the other two ways
+    for (let d = 0; d < 3; d++)
+      for (const at of [lo[d], hi[d]]) {
+        if (Math.abs(T[d] - at) >= e || Math.abs(T[3 + d] - at) >= e || Math.abs(T[6 + d] - at) >= e) continue;
+        const c = SC[d],
+          h = SH[d];
+        SC[d] = at;
+        SH[d] = e;
+        const hit = triHitsBox(T, SC, SH);
+        SC[d] = c;
+        SH[d] = h;
+        if (hit) return true;
+      }
+    return false;
+  }
+  // q: a placed part of the editor's track (main.bundle.js getPartsWithin and deletePartsWithin); the box's corners are
+  // tiles, both ends included.
+  const SEL_T = new Float64Array(9);
+  function partInBox(q, x0, y0, z0, x1, y1, z1) {
+    const regions = [];
+    let whole = true;
+    q.trackPartData.configuration.tiles.rotated(q.rotation, q.rotationAxis).forEach((i, j, k) => {
+      const x = q.x + i,
+        y = q.y + j,
+        z = q.z + k;
+      if (!tileInBox(x, y, z, x0, y0, z0, x1, y1, z1)) return void (whole = false);
+      const lo = [Math.max(x, x0), Math.max(y, y0), Math.max(z, z0)],
+        hi = [Math.min(x + 1, x1 + 1), Math.min(y + 1, y1 + 1), Math.min(z + 1, z1 + 1)];
+      if (hi[0] - lo[0] < 1 || hi[1] - lo[1] < 1 || hi[2] - lo[2] < 1) whole = false;
+      regions.push([lo.map((v) => v * 5), hi.map((v) => v * 5)]);
+    });
+    if (!regions.length) return false;
+    // every cell inside the box: so is everything drawn
+    if (whole) return true;
+    const S = selTris(q.trackPartData);
+    if (!S) return true;
+    const lo = [Infinity, Infinity, Infinity],
+      hi = [-Infinity, -Infinity, -Infinity];
+    for (const [a, b] of regions)
+      for (let d = 0; d < 3; d++) {
+        lo[d] = Math.min(lo[d], a[d] - SEL_EPS);
+        hi[d] = Math.max(hi[d], b[d] + SEL_EPS);
+      }
+    const M = q.matrix.elements,
+      T = SEL_T;
+    for (let t = 0; t + 9 <= S.length; t += 9) {
+      for (let v = 0; v < 9; v += 3) {
+        const x = S[t + v],
+          y = S[t + v + 1],
+          z = S[t + v + 2];
+        T[v] = M[0] * x + M[4] * y + M[8] * z + M[12];
+        T[v + 1] = M[1] * x + M[5] * y + M[9] * z + M[13];
+        T[v + 2] = M[2] * x + M[6] * y + M[10] * z + M[14];
+      }
+      if (!near(T, lo, hi)) continue;
+      for (const [a, b] of regions) if (near(T, a, b) && triInRegion(T, a, b)) return true;
+    }
+    return false;
+  }
+  // T's bounds meet [lo, hi] grown by SEL_EPS
+  function near(T, lo, hi) {
+    for (let d = 0; d < 3; d++)
+      if (Math.max(T[d], T[3 + d], T[6 + d]) < lo[d] - SEL_EPS || Math.min(T[d], T[3 + d], T[6 + d]) > hi[d] + SEL_EPS) return false;
+    return true;
+  }
   function halfSteps(track) {
     let half = false;
     track.forEachPart((x, y, z) => {
@@ -3965,6 +4107,8 @@ self.TM = (() => {
     tileCells,
     tileKeys,
     tileInBox,
+    partInBox,
+    shapeTris: selTris,
     extTrackIds,
     palette: (p) => D.palettes[p.f],
     ranges: (p) => p.c,

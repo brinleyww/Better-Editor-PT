@@ -1,5 +1,13 @@
 [
     {
+        "id": 39,
+        "version": "35.25",
+        "changes": [
+            "Copy and cut only take a block if the box reaches what you can see of it, not just the space it takes up on the grid",
+            "A box over the empty inside of a corner piece or the air over a slope no longer grabs it"
+        ]
+    },
+    {
         "id": 38,
         "version": "35.24",
         "changes": [
