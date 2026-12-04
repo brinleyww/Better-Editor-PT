@@ -17400,7 +17400,15 @@ importScripts("tm_parts.js", "tm_runtime.js");
             // The recording is made from the state's controls: the keys pressed, not the ones fxControls changed.
             if (null != tmHeld) return (self.TM.fxRecord?.(e.id, tmHeld, !0), tmHeld);
             null != e.beSpawn &&
-              (self.TM.cpSpawn(e.id, t.HEAPU8, e.beSpawn, (n) => t.ccall("malloc", "number", ["number"], [n])), (e.beSpawn = null));
+              (self.TM.cpSpawn(e.id, t.HEAPU8, e.beSpawn, (n) => t.ccall("malloc", "number", ["number"], [n])),
+              (e.beHold = e.beSpawn.hold > 0 && self.TM.cpHold ? { sp: e.beSpawn, left: e.beSpawn.hold } : null),
+              (e.beSpawn = null));
+            // Get ready: the car is held where it spawned and the clock stands still.
+            if (null != e.beHold) {
+              const go = --e.beHold.left <= 0;
+              self.TM.cpHold(e.id, t.HEAPU8, e.beHold.sp, go);
+              go ? (e.beHold = null) : e.frames--;
+            }
             t.ccall(
               "updateCarModel",
               "void",
@@ -17430,7 +17438,8 @@ importScripts("tm_parts.js", "tm_runtime.js");
                   throw new Error("Realtime simulation does not support targetSimulationFrames");
                 if (t.hasStarted && t.frames < Qa.maxFrames && !t.isPaused)
                   if (null != t.userControls) {
-                    for (; t.userControls.buffer.length > 0 && t.userControls.buffer[0].frame <= t.frames;) {
+                    // Keys pressed while held are stamped with frames the clock hasn't reached: they count at once.
+                    for (; t.userControls.buffer.length > 0 && (t.userControls.buffer[0].frame <= t.frames || null != t.beHold);) {
                       const e = t.userControls.buffer.shift();
                       null != e &&
                         ((t.userControls.up = e.up),

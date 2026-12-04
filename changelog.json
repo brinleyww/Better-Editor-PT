@@ -1,5 +1,16 @@
 [
     {
+        "id": 41,
+        "version": "35.27",
+        "changes": [
+            "From checkpoint starts you exactly where and how your run went through the checkpoint: same spot, speed, spin and car",
+            "If several test runs went through a checkpoint, each gets a coloured arrow and a row in a list so you can pick which one to start from",
+            "Starting from a checkpoint has a Get ready hold first, and keys you press during it count straight away",
+            "Each start from a checkpoint is a new run in the Runs list, and your other runs stay",
+            "Delete a test run with the cross on its row in the Runs list"
+        ]
+    },
+    {
         "id": 40,
         "version": "35.26",
         "changes": [

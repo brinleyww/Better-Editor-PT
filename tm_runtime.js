@@ -2504,25 +2504,62 @@ self.TM = (() => {
       rec = car ? U[(car + 180) >> 2] : 0,
       body = car ? U[(car + 36) >> 2] : 0;
     if (!rec || !body) return null;
-    const v = (body + 312) >> 2;
+    const v = (body + 312) >> 2,
+      w = (body + 328) >> 2;
     return {
       cp,
       kmh: s.getFloat32(7, true),
       frames: I[(car + 172) >> 2],
       respawn: Array.from(I.subarray(rec >> 2, (rec >> 2) + 9)),
+      // The body's transform (3 rows of 4, then the origin), velocity and spin.
+      pose: Array.from(F.subarray((body + 4) >> 2, ((body + 4) >> 2) + 16)),
       vel: [F[v], F[v + 1], F[v + 2]],
+      spin: [F[w], F[w + 1], F[w + 2]],
       fx: fxSave(carId),
     };
   }
-  // A new car's first frame: put it at sp.pos / sp.quat moving forward at sp.speed (units/s), with the race time,
-  // checkpoints and respawn record of sp. malloc(n): the wasm's.
+  // A new car's first frame: put it at sp.pose (else sp.pos / sp.quat) moving at sp.vel (else forward at sp.speed,
+  // units/s), with the race time, checkpoints and respawn record of sp. malloc(n): the wasm's.
   function cpSpawn(carId, heap, sp, malloc) {
     const U = new Uint32Array(heap.buffer),
       I = new Int32Array(heap.buffer),
-      F = new Float32Array(heap.buffer),
       car = carPointer(U, carId),
       body = car ? U[(car + 36) >> 2] : 0;
     if (!body) return false;
+    cpPose(heap, body, sp, true);
+    I[(car + 172) >> 2] = sp.frames;
+    I[(car + 176) >> 2] = sp.next;
+    if (sp.respawn) {
+      let rec = U[(car + 180) >> 2];
+      if (!rec) U[(car + 180) >> 2] = rec = malloc(36);
+      if (rec) I.set(sp.respawn, rec >> 2);
+    }
+    cpLast.set(carId, sp.next);
+    if (sp.fx) fxLoad(carId, sp.fx);
+    return true;
+  }
+  // Get ready after a spawn: every held frame the car goes back to sp, still and on sp's race time; go: the last one,
+  // which lets it go as it was (velocity, spin and Better Editor's record).
+  function cpHold(carId, heap, sp, go) {
+    const U = new Uint32Array(heap.buffer),
+      car = carPointer(U, carId),
+      body = car ? U[(car + 36) >> 2] : 0;
+    if (!body) return false;
+    cpPose(heap, body, sp, go);
+    new Int32Array(heap.buffer)[(car + 172) >> 2] = sp.frames;
+    if (go && sp.fx) fxLoad(carId, sp.fx);
+    return true;
+  }
+  function cpPose(heap, body, sp, moving) {
+    const F = new Float32Array(heap.buffer);
+    if (Array.isArray(sp.pose) && sp.pose.length == 16) {
+      for (const at of [body + 4, body + 68]) F.set(sp.pose, at >> 2);
+      for (let k = 0; k < 3; k++) {
+        F[((body + 312) >> 2) + k] = F[((body + 132) >> 2) + k] = moving ? sp.vel?.[k] ?? 0 : 0;
+        F[((body + 328) >> 2) + k] = F[((body + 148) >> 2) + k] = moving ? sp.spin?.[k] ?? 0 : 0;
+      }
+      return;
+    }
     const [x, y, z, w] = sp.quat,
       rows = [
         [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
@@ -2535,19 +2572,9 @@ self.TM = (() => {
       for (let k = 0; k < 3; k++) F[(at >> 2) + 12 + k] = sp.pos[k];
     }
     for (let k = 0; k < 3; k++) {
-      F[((body + 312) >> 2) + k] = F[((body + 132) >> 2) + k] = fwd[k] * sp.speed;
+      F[((body + 312) >> 2) + k] = F[((body + 132) >> 2) + k] = moving ? fwd[k] * sp.speed : 0;
       F[((body + 328) >> 2) + k] = F[((body + 148) >> 2) + k] = 0;
     }
-    I[(car + 172) >> 2] = sp.frames;
-    I[(car + 176) >> 2] = sp.next;
-    if (sp.respawn) {
-      let rec = U[(car + 180) >> 2];
-      if (!rec) U[(car + 180) >> 2] = rec = malloc(36);
-      if (rec) I.set(sp.respawn, rec >> 2);
-    }
-    cpLast.set(carId, sp.next);
-    if (sp.fx) fxLoad(carId, sp.fx);
-    return true;
   }
   // Slow motion: the car only gets every other physics frame while the race clock keeps counting, so it moves at half speed.
   // Returns the held state for a skipped frame, or null to run the frame normally.
@@ -4066,6 +4093,7 @@ self.TM = (() => {
     fxRecord,
     cpCapture,
     cpSpawn,
+    cpHold,
     surfaces: SURFACES,
     // For the page: the cars (VEHICLES[name].look has the hints for drawing them), which gate gives which car, and the
     // tyre model itself (TYRES: the page steps its tyres with the same code). The page works out the car the same way: a

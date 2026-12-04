@@ -2,8 +2,9 @@
 // - Driving line: every Test run is recorded, and back in the editor the line you drove is drawn on the track,
 //   coloured by speed, with a pin where the run ended. Hover the line for the speed and time at that point.
 // - Test runs: a list of the runs since the editor opened, with times, checkpoints reached and the gap to the best.
-// - Test from checkpoint: like a respawn in Trackmania, a Test can start at any checkpoint with the speed, race time and
-//   checkpoints the car had when it last went through it in a Test (never driven through: a standing start, at 0:00).
+// - Test from checkpoint: a Test can start at any checkpoint just as one of the listed runs went through it (where the
+//   car was, its speed, spin, race time and vehicle), after a Get ready hold; with several runs there you pick one
+//   by its marker. Never driven through: a standing start at the respawn spot, at 0:00. Each start is a run of its own.
 // - Recovery: unsaved changes are copied to this browser every few seconds, and the next time the editor opens it
 //   offers them back (the standalone site only; inside NSWS, NSWS saves the track itself).
 // Hooks (tools/patch.js): open / close with the editor, testStart / testEnd round a Test, car() every car frame.
@@ -13,6 +14,7 @@ self.TM.tools = (() => {
   const JUMP = 8; // a point this far from the last one is a respawn: the line breaks there
   const WIDTH = 0.55; // half width of the drawn line
   const DROP = 0.04; // the line sits this far below the car's centre, along the car's up: just above the deck
+  const HOLD = 1000; // Get ready, in physics frames (ms)
   const RECOVERY_KEY = 'be-recovery';
   const PANEL_KEY = 'be-runs-open';
   const LINE_KEY = 'be-runs-line';
@@ -51,7 +53,7 @@ self.TM.tools = (() => {
   function car(obj, s, own) {
     if (!testing || own === false || !s || !s.position || s.finishFrames != null) return;
     if (!current || obj !== carRef || s.frames < current.last) {
-      const r = { id: null, pts: [], last: -Infinity, cp: 0, total: checkpoints, finish: null, max: 0, from: armed?.label ?? null };
+      const r = { id: null, pts: [], last: -Infinity, cp: 0, total: checkpoints, finish: null, max: 0, from: armed?.label ?? null, of: armed?.of ?? null, cps: new Map() };
       carRef = obj;
       current = r;
       obj.addFinishCallback(() => {
@@ -73,7 +75,7 @@ self.TM.tools = (() => {
     runs.push(r);
     if (runs.length <= MAX_RUNS) return;
     const past = runs.slice(0, -1),
-      best = Math.min(...past.map((o) => o.finish ?? Infinity)),
+      best = Math.min(...past.map((o) => (o.from ? Infinity : o.finish ?? Infinity))),
       drop = past.find((o) => o.finish == null) ?? past.find((o) => o.finish > best) ?? past[0];
     runs.splice(runs.indexOf(drop), 1);
   }
@@ -243,6 +245,8 @@ self.TM.tools = (() => {
 .be-runs-panel > .be-list > .button > .be-n { width: 34px; opacity: 0.6; }
 .be-runs-panel > .be-list > .button > .be-res { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .be-runs-panel > .be-list > .button > .be-gap.best { color: #ffd84a; }
+.be-runs-panel > .be-list > .button > .be-del { margin: -5px -14px -5px 0; padding: 5px 8px; opacity: 0.55; }
+.be-runs-panel > .be-list > .button > .be-del:hover { opacity: 1; color: #ff6b5a; }
 .be-runs-panel > .be-empty { margin: 4px 0 2px 0; font-size: 19px; line-height: 1.35; color: var(--text-color); opacity: 0.8; white-space: normal; }
 .be-runs-panel > .be-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .be-tip { position: fixed; z-index: 20; padding: 4px 14px; clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%); font-size: 18px; color: var(--text-color);
@@ -262,6 +266,21 @@ self.TM.tools = (() => {
 .be-cp-tag.cold:hover { background-color: var(--button-hover-color); }
 .be-cp-tag > b { font-weight: normal; font-size: 21px; }
 .be-cp-tag > span { opacity: 0.85; }
+.be-cp-tag.run { padding: 2px 12px 3px; font-size: 19px; color: #10131c; background-color: var(--c); }
+.be-cp-tag.run.hot, .be-cp-tag.run:hover { outline: 3px solid #fff; background-color: var(--c); }
+.be-cp-runs { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; max-height: 70vh; overflow-y: auto;
+  padding: 10px 22px 12px 10px; clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); background-color: var(--surface-color); pointer-events: auto; scrollbar-width: thin; }
+.be-cp-runs > b { margin: 0 0 4px 6px; font-weight: normal; font-size: 22px; color: var(--text-color); }
+.be-cp-runs > .button { display: flex; align-items: center; gap: 12px; padding: 5px 18px; font-size: 19px; text-align: left; white-space: nowrap; }
+.be-cp-runs > .button.hot { background-color: var(--button-hover-color); }
+.be-cp-runs > .button > i { width: 14px; height: 14px; background: var(--c); }
+.be-cp-runs > .button > .be-n { width: 34px; opacity: 0.6; }
+.be-ready { position: fixed; left: 50%; top: 30%; z-index: 15; transform: translateX(-50%); padding: 6px 30px 8px; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  font-size: 28px; font-style: italic; color: var(--text-color); background-color: var(--surface-color); pointer-events: none; text-align: center; }
+.be-ready:not(.show) { display: none; }
+.be-ready > i { display: block; height: 4px; margin-top: 5px; background: #48d66e; transform-origin: left; }
+.be-ready.show > i { animation: be-ready var(--hold) linear forwards; }
+@keyframes be-ready { to { transform: scaleX(0); } }
 `;
     document.head.appendChild(css);
     window.addEventListener('mousemove', hover, { passive: true });
@@ -349,7 +368,7 @@ self.TM.tools = (() => {
       gap.className = 'be-gap';
       n.textContent = '#' + r.id;
       if (r.from) {
-        res.textContent = 'From ' + r.from + '  ·  ' + (r.finish != null ? clock(r.finish) : 'No finish  ·  ' + clock(r.last));
+        res.textContent = 'From ' + r.from + (r.of != null ? ' of #' + r.of : '') + '  ·  ' + (r.finish != null ? clock(r.finish) : 'No finish  ·  ' + clock(r.last));
         row.title = 'Show this run’s line (started from a checkpoint, so it has no place in the times)';
       } else if (r.finish != null) {
         res.textContent = clock(r.finish) + '  ·  top ' + Math.round(r.max) + ' km/h';
@@ -358,7 +377,18 @@ self.TM.tools = (() => {
           gap.classList.add('best');
         } else gap.textContent = '+' + ((r.finish - best) / 1000).toFixed(3);
       } else res.textContent = 'No finish  ·  ' + (r.total ? 'CP ' + r.cp + '/' + r.total + '  ·  ' : '') + clock(r.last);
-      row.append(n, res, gap);
+      const del = document.createElement('span');
+      del.className = 'be-del';
+      del.textContent = '✕';
+      del.title = 'Delete this run';
+      del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        runs = runs.filter((o) => o !== r);
+        if (picked == r.id) picked = null;
+        drawLine();
+        refresh();
+      });
+      row.append(n, res, gap, del);
       row.title ||= 'Show this run’s line';
       row.addEventListener('click', () => {
         picked = r.id;
@@ -453,10 +483,12 @@ self.TM.tools = (() => {
   const RESPAWN_UP = 0.35,
     RESPAWN_BACK = 1.35;
 
-  let gates = []; // the checkpoints: { key, order, at: [x, y, z] world, quat }
-  const crossed = new Map(); // gate key -> what the car had going through it (tm_runtime.js cpCapture)
+  let gates = []; // the checkpoint pieces: { key, order, at: [x, y, z] world, quat, group }
+  let groups = []; // what is picked: pieces of one number next to each other (expandable ones side by side) are one
   let armed = null; // where the next Test starts (and its restarts), till it ends
   let picking = null;
+  let readyEl = null;
+  let readyTimer = 0;
 
   function gatesOf(track) {
     try {
@@ -483,39 +515,103 @@ self.TM.tools = (() => {
       return [];
     }
   }
+  const JOIN = 25; // world units: a piece this near another of its number joins it (a tile is 20)
+  const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  function joinGates(list) {
+    const out = [];
+    for (const g of list) {
+      const near = out.filter((o) => o.order == g.order && o.members.some((m) => far(m.at, g.at) < JOIN)),
+        into = near[0] ?? { order: g.order, members: [] };
+      if (!near.length) out.push(into);
+      for (const o of near.slice(1)) into.members.push(...o.members), out.splice(out.indexOf(o), 1);
+      into.members.push(g);
+    }
+    for (const o of out) {
+      const mid = [0, 1, 2].map((k) => o.members.reduce((a, m) => a + m.at[k], 0) / o.members.length),
+        c = o.members.reduce((a, m) => (!a || far(m.at, mid) < far(a.at, mid) ? m : a), null);
+      Object.assign(o, { key: c.key, at: mid, respawn: c.respawn, quat: c.quat });
+      for (const m of o.members) m.group = o;
+    }
+    return out;
+  }
   const floatsOf = (ints) => Array.from(new Float32Array(Int32Array.from(ints).buffer));
+  // The rotation of a body transform (rows of 4) as a quaternion.
+  function quatOf(m) {
+    const [a, b, c, , d, e, f, , g, h, i] = m,
+      t = a + e + i;
+    if (t > 0) {
+      const s = 0.5 / Math.sqrt(t + 1);
+      return [(h - f) * s, (c - g) * s, (d - b) * s, 0.25 / s];
+    }
+    if (a > e && a > i) {
+      const s = 2 * Math.sqrt(1 + a - e - i);
+      return [0.25 * s, (b + d) / s, (c + g) / s, (h - f) / s];
+    }
+    if (e > i) {
+      const s = 2 * Math.sqrt(1 + e - a - i);
+      return [(b + d) / s, 0.25 * s, (f + h) / s, (c - g) / s];
+    }
+    const s = 2 * Math.sqrt(1 + i - a - e);
+    return [(c + g) / s, (f + h) / s, 0.25 * s, (d - b) / s];
+  }
 
-  // From the worker: the player's car just went through a checkpoint.
+  // From the worker: the player's car just went through a checkpoint. It goes on the run being driven.
   function cpCross(d) {
-    if (!testing || armed?.cp >= d.cp || !Array.isArray(d.respawn)) return;
+    if (!testing || !current || armed?.cp >= d.cp || !Array.isArray(d.respawn)) return;
     const f = floatsOf(d.respawn),
-      pos = [f[0], f[1], f[2]],
-      dist = (g) => Math.hypot(g.at[0] - pos[0], g.at[1] - pos[1], g.at[2] - pos[2]),
+      gpos = [f[0], f[1], f[2]],
+      dist = (g) => Math.hypot(g.at[0] - gpos[0], g.at[1] - gpos[1], g.at[2] - gpos[2]),
       near = (list) => list.reduce((a, g) => (!a || dist(g) < dist(a) ? g : a), null),
       g = near(gates.filter((g) => g.order == d.cp - 1)) ?? near(gates);
     if (!g || dist(g) > 40) return;
-    crossed.set(g.key, { ...d, pos, quat: [f[4], f[5], f[6], f[7]] });
+    const exact = Array.isArray(d.pose) && d.pose.length == 16;
+    current.cps.set(g.group.key, { ...d, pos: exact ? [d.pose[12], d.pose[13], d.pose[14]] : gpos, quat: exact ? quatOf(d.pose) : [f[4], f[5], f[6], f[7]] });
   }
+  // The listed runs that went through a checkpoint, latest first.
+  const runsAt = (g) => runs.filter((r) => r.id != null && r.cps?.has(g.key)).reverse().map((r) => ({ r, c: r.cps.get(g.key) }));
 
-  // How a Test from this checkpoint starts.
-  function spawnAt(g) {
-    const c = crossed.get(g.key),
-      n = gates.filter((o) => o.order <= g.order).map((o) => o.order).filter((o, i, a) => a.indexOf(o) == i).length,
+  // How a Test from this checkpoint starts: as run o went through it, or standing.
+  function spawnAt(g, o) {
+    const n = gates.filter((x) => x.order <= g.order).map((x) => x.order).filter((x, i, a) => a.indexOf(x) == i).length,
       label = 'CP ' + n;
-    if (!c) {
+    if (!o) {
       const pos = g.respawn;
-      return { label, pos, quat: g.quat, speed: 0, frames: 0, next: g.order + 1, cp: g.order + 1, respawn: Array.from(new Int32Array(Float32Array.from([...pos, 0, ...g.quat, 0]).buffer)).map((v, i) => (i == 8 ? g.order + 1 : v)), fx: null };
+      return { label, of: null, pos, quat: g.quat, speed: 0, frames: 0, next: g.order + 1, cp: g.order + 1, hold: HOLD, respawn: Array.from(new Int32Array(Float32Array.from([...pos, 0, ...g.quat, 0]).buffer)).map((v, i) => (i == 8 ? g.order + 1 : v)), fx: null };
     }
-    const fwd = qRot(c.quat, [0, 0, 1]),
+    const c = o.c,
+      fwd = qRot(c.quat, [0, 0, 1]),
       along = c.vel[0] * fwd[0] + c.vel[1] * fwd[1] + c.vel[2] * fwd[2];
-    return { label, kmh: c.kmh, pos: c.pos, quat: c.quat, speed: along > 0 ? Math.hypot(...c.vel) : 0, frames: c.frames, next: c.cp, cp: c.cp, respawn: c.respawn, fx: c.fx };
+    return { label, of: o.r.id, kmh: c.kmh, pos: c.pos, quat: c.quat, pose: c.pose ?? null, vel: c.vel, spin: c.spin ?? null, speed: along > 0 ? Math.hypot(...c.vel) : 0, frames: c.frames, next: c.cp, cp: c.cp, hold: HOLD, respawn: c.respawn, fx: c.fx };
   }
 
-  // Pick mode: a tag on every checkpoint; clicking one (or near it) starts the Test there. Escape or a click away stops.
+  // Get ready, while the worker holds a car that spawned at a checkpoint.
+  function ready(hold) {
+    if (!(hold > 0)) return;
+    css ?? addCSS();
+    if (!readyEl) {
+      readyEl = document.createElement('div');
+      readyEl.className = 'be-ready';
+      readyEl.append('Get ready', document.createElement('i'));
+      document.body.appendChild(readyEl);
+    }
+    readyEl.style.setProperty('--hold', hold + 'ms');
+    readyEl.classList.remove('show');
+    void readyEl.offsetWidth;
+    readyEl.classList.add('show');
+    clearTimeout(readyTimer);
+    readyTimer = setTimeout(() => readyEl.classList.remove('show'), hold);
+  }
+  const unready = () => (clearTimeout(readyTimer), readyEl?.classList.remove('show'));
+
+  const RUN_COLORS = ['#ffcc33', '#4fc3ff', '#ff7aa8', '#7ee07e', '#c49bff', '#ff9a3c', '#3fe0d0', '#f2f2f2'];
+
+  // Pick mode: a tag on every checkpoint; clicking one (or near it) starts the Test there, or with several runs through
+  // it asks which. Escape or a click away stops.
   function pickCheckpoint(track, start) {
     stopPicking();
     if (!ed) return 'closed';
     gates = gatesOf(track);
+    groups = joinGates(gates);
     if (!gates.length) return 'none';
     css ?? addCSS();
     const box = document.createElement('div');
@@ -524,45 +620,112 @@ self.TM.tools = (() => {
     hint.className = 'be-cp-hint';
     hint.textContent = 'Click a checkpoint to test from it  ·  Esc to cancel';
     box.appendChild(hint);
-    const tags = gates.map((g) => {
-      const sp = spawnAt(g),
+    const cv = ed.ctx.canvas,
+      v = new ed.three.Pq0();
+    // Where a world point is on screen; one out of view is pinned to the edge on its side.
+    const project = (p, cam, b) => {
+      v.set(p[0], p[1], p[2]).project(cam);
+      const behind = v.z > 1;
+      let x = behind ? -v.x : v.x,
+        y = behind ? -v.y : v.y;
+      const on = !behind && Math.abs(x) <= 1 && Math.abs(y) <= 1;
+      if (!on) {
+        const k = 1 / Math.max(Math.abs(x), Math.abs(y), 1e-6);
+        (x *= k), (y *= k);
+      }
+      return { on, sx: b.left + Math.min(b.width - 90, Math.max(90, ((x + 1) / 2) * b.width)), sy: b.top + Math.min(b.height - 10, Math.max(150, ((1 - y) / 2) * b.height)) };
+    };
+    const tagAt = (m, p) => {
+      Object.assign(m, p);
+      m.t.classList.toggle('edge', !m.on);
+      m.t.style.transform = 'translate(' + Math.round(m.sx) + 'px,' + Math.round(m.sy) + 'px) translate(-50%, -100%)';
+    };
+    let tags = groups.map((g) => {
+      const opts = runsAt(g),
         t = document.createElement('button');
-      t.className = 'be-cp-tag' + (crossed.has(g.key) ? '' : ' cold');
+      t.className = 'be-cp-tag' + (opts.length ? '' : ' cold');
       t.innerHTML = '<b></b><span></span>';
-      t.querySelector('b').textContent = sp.label;
-      t.querySelector('span').textContent = crossed.has(g.key) ? Math.round(sp.kmh ?? sp.speed * 3.6) + ' km/h  ·  ' + clock(sp.frames) : 'Standing start';
+      t.querySelector('b').textContent = spawnAt(g).label;
+      t.querySelector('span').textContent = !opts.length ? 'Standing start' : opts.length == 1 ? Math.round(opts[0].c.kmh) + ' km/h  ·  ' + clock(opts[0].c.frames) : opts.length + ' runs';
       t.addEventListener('mousedown', (e) => (e.stopPropagation(), e.preventDefault()));
-      t.addEventListener('click', (e) => (e.stopPropagation(), go(g)));
+      t.addEventListener('click', (e) => (e.stopPropagation(), pick(g)));
       box.appendChild(t);
-      return { g, t, sx: 0, sy: 0, on: false };
+      return { g, t, at: [g.at[0], g.at[1] + 1.5, g.at[2]], sx: 0, sy: 0, on: false, go: () => pick(g) };
     });
     document.body.appendChild(box);
-    const go = (g) => {
-      armed = spawnAt(g);
+    const go = (g, o) => {
+      armed = spawnAt(g, o);
       stopPicking();
       start();
     };
-    const cv = ed.ctx.canvas,
-      v = new ed.three.Pq0();
+    const pick = (g) => {
+      const opts = runsAt(g);
+      opts.length > 1 ? choose(g, opts) : go(g, opts[0]);
+    };
+    // Several runs went through g: an arrow where each car was, in the run's colour, a tag on it and a list.
+    const choose = (g, opts) => {
+      for (const m of tags) m.t.remove();
+      hint.textContent = 'Pick the run to start from  ·  Esc to cancel';
+      ed.look?.(...g.at);
+      const T = ed.three,
+        list = document.createElement('div');
+      list.className = 'be-cp-runs';
+      list.innerHTML = '<b></b>';
+      list.querySelector('b').textContent = spawnAt(g).label + ': ' + opts.length + ' runs went through';
+      box.appendChild(list);
+      const hot = (m, on) => {
+        m.t.classList.toggle('hot', on);
+        m.row.classList.toggle('hot', on);
+        m.mesh.scale.setScalar(on ? 1.45 : 1);
+      };
+      tags = opts.map((o, i) => {
+        const col = RUN_COLORS[i % RUN_COLORS.length],
+          c = o.c,
+          P = c.pose,
+          // The car's right, up and forward axes.
+          ax = P ? [[P[0], P[4], P[8]], [P[1], P[5], P[9]], [P[2], P[6], P[10]]] : [qRot(c.quat, [1, 0, 0]), qRot(c.quat, [0, 1, 0]), qRot(c.quat, [0, 0, 1])],
+          pt = (x, z) => [0, 1, 2].map((k) => ax[0][k] * x + ax[2][k] * z + ax[1][k] * 1.4),
+          tri = [...pt(0, 4), ...pt(-2, -2.6), ...pt(0, -1.1), ...pt(0, 4), ...pt(0, -1.1), ...pt(2, -2.6)],
+          geo = new T.LoY();
+        geo.setAttribute('position', new T.THS(new Float32Array(tri), 3));
+        const mesh = new T.eaF(geo, new T.V9B({ color: parseInt(col.slice(1), 16), side: 2, depthTest: false, transparent: true, opacity: 0.9 }));
+        mesh.position.set(...c.pos);
+        mesh.renderOrder = 12;
+        ed.ctx.scene.add(mesh);
+        const t = document.createElement('button');
+        t.className = 'be-cp-tag run';
+        t.style.setProperty('--c', col);
+        t.textContent = '#' + o.r.id;
+        const row = document.createElement('button');
+        row.className = 'button';
+        row.style.setProperty('--c', col);
+        row.innerHTML = '<i></i><span class="be-n"></span><span></span>';
+        row.querySelector('.be-n').textContent = '#' + o.r.id;
+        row.lastChild.textContent = Math.round(c.kmh) + ' km/h  ·  ' + clock(c.frames) + '  ·  ' + (o.r.finish != null ? 'finished ' + clock(o.r.finish) : 'no finish');
+        list.appendChild(row);
+        const m = { t, row, mesh, at: [c.pos[0] + ax[1][0] * 3, c.pos[1] + ax[1][1] * 3, c.pos[2] + ax[1][2] * 3], sx: 0, sy: 0, on: false, go: () => go(g, o) };
+        for (const el of [t, row]) {
+          el.addEventListener('mousedown', (e) => (e.stopPropagation(), e.preventDefault()));
+          el.addEventListener('click', (e) => (e.stopPropagation(), m.go()));
+          el.addEventListener('mouseenter', () => hot(m, true));
+          el.addEventListener('mouseleave', () => hot(m, false));
+        }
+        box.appendChild(t);
+        return m;
+      });
+      picking.meshes = tags.map((m) => m.mesh);
+    };
     const place = () => {
       const cam = ed?.camera(),
         b = cv.getBoundingClientRect();
       if (!cam) return;
-      // One out of view is pinned to the edge on its side, still clickable.
+      const placed = [];
       for (const m of tags) {
-        v.set(m.g.at[0], m.g.at[1] + 1.5, m.g.at[2]).project(cam);
-        const behind = v.z > 1;
-        let x = behind ? -v.x : v.x,
-          y = behind ? -v.y : v.y;
-        m.on = !behind && Math.abs(x) <= 1 && Math.abs(y) <= 1;
-        if (!m.on) {
-          const k = 1 / Math.max(Math.abs(x), Math.abs(y), 1e-6);
-          (x *= k), (y *= k);
-        }
-        m.sx = b.left + Math.min(b.width - 90, Math.max(90, ((x + 1) / 2) * b.width));
-        m.sy = b.top + Math.min(b.height - 10, Math.max(150, ((1 - y) / 2) * b.height));
-        m.t.classList.toggle('edge', !m.on);
-        m.t.style.transform = 'translate(' + Math.round(m.sx) + 'px,' + Math.round(m.sy) + 'px) translate(-50%, -100%)';
+        const p = project(m.at, cam, b);
+        // Tags of cars that went through close together line up side by side instead of covering each other.
+        if (m.mesh) while (placed.some((o) => Math.abs(o.sx - p.sx) < 60 && Math.abs(o.sy - p.sy) < 30)) p.sx += 62;
+        placed.push(p);
+        tagAt(m, p);
       }
       picking.raf = requestAnimationFrame(place);
     };
@@ -572,7 +735,7 @@ self.TM.tools = (() => {
       e.preventDefault();
       if (e.button != 0) return stopPicking();
       const near = tags.filter((m) => m.on).map((m) => ({ m, d: Math.hypot(m.sx - e.clientX, m.sy - e.clientY) })).sort((a, b) => a.d - b.d)[0];
-      near && near.d < 80 ? go(near.m.g) : stopPicking();
+      near && near.d < 80 ? near.m.go() : stopPicking();
     };
     const onKey = (e) => {
       if (e.code != 'Escape') return;
@@ -582,7 +745,7 @@ self.TM.tools = (() => {
     };
     window.addEventListener('mousedown', onDown, true);
     window.addEventListener('keydown', onKey, true);
-    picking = { box, onDown, onKey, raf: requestAnimationFrame(place) };
+    picking = { box, onDown, onKey, raf: requestAnimationFrame(place), meshes: [] };
     return 'picking';
   }
   function stopPicking() {
@@ -590,6 +753,11 @@ self.TM.tools = (() => {
     cancelAnimationFrame(picking.raf);
     window.removeEventListener('mousedown', picking.onDown, true);
     window.removeEventListener('keydown', picking.onKey, true);
+    for (const m of picking.meshes) {
+      ed?.ctx.scene.remove(m);
+      m.geometry.dispose();
+      m.material.dispose();
+    }
     picking.box.remove();
     picking = null;
   }
@@ -599,9 +767,11 @@ self.TM.tools = (() => {
     cpCross,
     pickCheckpoint,
     picking: () => !!picking,
+    ready,
     // The start of a Test from a checkpoint (main.bundle.js gs), or null for the track's own start.
     spawn: () => (testing ? armed : null),
-    crossings: () => crossed, // for tests
+    // Every listed run's checkpoint crossings, for tests: [{ run, key, ...crossing }].
+    crossings: () => runs.flatMap((r) => [...(r.cps ?? [])].map(([key, c]) => ({ run: r.id, key, ...c }))),
     runs: () => runs, // for tools/test/tools.mjs
     // What is drawn, for tools/test/tools.mjs.
     drawn: () => ({ line: !!mesh, pin: pin ? pin.geometry.attributes.position.count : 0, inScene: !!pin && ed?.ctx.scene.children.includes(pin) }),
@@ -622,7 +792,7 @@ self.TM.tools = (() => {
     },
     close() {
       stopPicking();
-      crossed.clear();
+      unready();
       armed = null;
       removeLine();
       clearInterval(saver);
@@ -634,7 +804,6 @@ self.TM.tools = (() => {
     },
     // Another track was loaded into the open editor: the runs belong to the one before.
     loaded() {
-      crossed.clear();
       runs = [];
       picked = null;
       current = null;
@@ -653,12 +822,14 @@ self.TM.tools = (() => {
         checkpoints = 0;
       }
       gates = gatesOf(trackMesh);
+      groups = joinGates(gates);
       removeLine();
       hideTip();
       if (ui) ui.recover.hidden = true;
     },
     testEnd() {
       testing = false;
+      unready();
       carRef = current = null;
       runs = runs.filter((r) => r.pts.length > 1);
       // Runs from another track (one loaded or generated since) start somewhere else: drop them.

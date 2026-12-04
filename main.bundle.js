@@ -1119,6 +1119,8 @@
               (0, l.gn)(this, ie, "f") &&
                 (0, l.gn)(this, te, "f").hasStarted &&
                 null == n.finishFrames &&
+                // A car held by Get ready (tm_tools.js) sends the same frame again: recorded once.
+                (0, l.gn)(this, te, "f").frames > n.frames &&
                 (0, l.gn)(this, re, "f").recordFrame(n.frames, (0, l.gn)(this, te, "f").controls),
               (0, l.gn)(this, te, "f").nextCheckpointIndex > n.nextCheckpointIndex)
             ) {
@@ -46089,7 +46091,7 @@
           if (null == i) throw new Error("Start transform is null");
           // A Test from a checkpoint (tm_tools.js): this car, and every restart, starts there.
           const sp = null == (0, R.gn)(this, Wa, "f") ? self.TM.tools?.spawn?.() : null;
-          null != sp && (i.position.set(...sp.pos), i.quaternion.set(...sp.quat), (i.beSpawn = sp));
+          null != sp && (i.position.set(...sp.pos), i.quaternion.set(...sp.quat), (i.beSpawn = sp), self.TM.tools.ready?.(sp.hold));
           const r = (0, R.GG)(this, Ya, ((t = (0, R.gn)(this, Ya, "f")), ++t), "f");
           let a;
           if (null != (0, R.gn)(this, Wa, "f")) {
@@ -47419,7 +47421,8 @@
               !(0, R.gn)(this, is, "f").isEnabled && !(0, R.gn)(this, jr, "m", cs).call(this))
             ) {
               const e = (0, R.gn)(this, Da, "f").getControls();
-              ((e.up || e.down) &&
+              // A Test from a checkpoint starts at once: Get ready holds it (tm_tools.js).
+              ((e.up || e.down || (0, R.gn)(this, Fa, "f").__beSpawned) &&
                 ((0, R.gn)(this, Fa, "f").hasStarted() || (0, R.gn)(this, Fa, "f").start()),
                 (0, R.gn)(this, Fa, "f").hasStarted() ||
                   ((0, R.gn)(this, Za, "f") &&
