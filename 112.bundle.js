@@ -992,32 +992,36 @@
                 (A.disabled = !0));
             }),
             k.appendChild(A));
-          // Night: drawing only, players race the same track and board.
-          const tod = document.createElement("div");
-          ((tod.className = "setting"), f.appendChild(tod));
-          const todTitle = document.createElement("div");
-          ((todTitle.className = "title"), todTitle.append(document.createTextNode("Time of day")), tod.appendChild(todTitle));
-          const todButtons = [!1, !0].map((night) => {
-            const b = document.createElement("button");
-            return (
-              (b.className = "button environment-button"),
-              b.append(document.createTextNode(night ? "Night" : "Day")),
-              b.addEventListener("click", () => {
-                t.playUIClick();
-                const sun = o.sunDirection;
-                ((sun.night = night), (o.sunDirection = sun), o.refreshMeshes(), paintTod());
-              }),
-              tod.appendChild(b),
-              b
-            );
-          });
-          const paintTod = () => {
-            const night = !0 === o.sunDirection.night;
-            todButtons.forEach((b, k) => {
-              (b.classList.toggle("selected", 1 == k == night), (b.disabled = 1 == k == night));
-            });
-          };
-          paintTod();
+          // The sun direction is the time of day (drawing only, players race the same track and board): the sun goes round
+          // once a day, 12:00 at the default 56 degrees and later as the angle goes up. 19:00 to 05:00 is a night track.
+          const todHour = (deg) => (((12 + (deg - 56) / 15) % 24) + 24) % 24,
+            todNight = (deg) => {
+              const h = todHour(deg);
+              return h >= 19 || h < 5;
+            },
+            todText = (sun) => {
+              const deg = sun.toDegrees(),
+                h = todHour(deg),
+                m = Math.round(60 * h) % 1440,
+                night = !0 === sun.night,
+                part =
+                  night != todNight(deg)
+                    ? night
+                      ? "Night"
+                      : "Day"
+                    : night
+                      ? "Night"
+                      : h < 7
+                        ? "Sunrise"
+                        : h < 11
+                          ? "Morning"
+                          : h < 13
+                            ? "Noon"
+                            : h < 17
+                              ? "Afternoon"
+                              : "Sunset";
+              return "Time of day: " + String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0") + " (" + part + ")";
+            };
           const M = document.createElement("div");
           ((M.className = "setting"), f.appendChild(M));
           const E = document.createElement("label");
@@ -1035,15 +1039,20 @@
             (P.value = o.sunDirection.toDegrees().toString()),
             P.addEventListener("input", () => {
               const sun = qt.A.fromDegrees(parseInt(P.value, 10));
-              (!0 === o.sunDirection.night && (sun.night = !0),
+              (todNight(sun.toDegrees()) && (sun.night = !0),
                 (o.sunDirection = sun),
                 (C.textContent = P.value),
+                (tod.textContent = todText(sun)),
                 W ??
                   (W = setTimeout(() => {
                     (o.refreshMeshes(), (W = null));
                   }, 100)));
             }),
             M.appendChild(P));
+          const tod = document.createElement("div");
+          ((tod.textContent = todText(o.sunDirection)),
+            (tod.style.cssText = "margin: 6px 0 0; font-size: 24px; color: var(--text-color); opacity: 0.6"),
+            M.appendChild(tod));
           const L = document.createElement("div");
           ((L.className = "button-wrapper"), d.appendChild(L));
           const z = document.createElement("button");

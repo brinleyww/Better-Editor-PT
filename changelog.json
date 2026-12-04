@@ -1,5 +1,13 @@
 [
     {
+        "id": 37,
+        "version": "35.23",
+        "changes": [
+            "Sun direction now sets the time of day: the time shows under the slider in Track settings",
+            "The Day/Night buttons are gone. Point the sun between 19:00 and 05:00 and the track is drawn at night"
+        ]
+    },
+    {
         "id": 36,
         "version": "35.22",
         "changes": [
