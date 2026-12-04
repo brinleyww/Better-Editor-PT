@@ -454,9 +454,10 @@ self.TM = (() => {
   // `toRgb(hex)` must return linear [r,g,b] (the page passes THREE.Color so it matches stock vertex colours).
   // Water is drawn last, surface before sides, and `groups` ([first vertex, count, material 1]) marks it for the
   // see-through water material; it is null for parts without water. Finish boxes use the same group (material 1) for
-  // their own see-through material: renderArrays.seeThrough says which one the last call's group is ('water' or
-  // 'finish'), and tm_water.js's material() reads it, since every caller asks for that material straight after.
-  const WATER_ORDER = { Water: 1, WaterSide: 2, FinishBox: 3 };
+  // their own see-through material, and expandable checkpoints for the material that joins them side by side:
+  // renderArrays.seeThrough says which one the last call's group is ('water', 'finish' or 'checkpoint'), and
+  // tm_water.js's material() reads it, since every caller asks for that material straight after.
+  const WATER_ORDER = { Water: 1, WaterSide: 2, FinishBox: 3, CpJoinPost: 4, CpJoinBanner: 4 };
   // A pool's floor top (StadiumWater's at 0.21) is exactly as high as a flat plate's, so a plate placed in a pool fought
   // with its floor in jagged stripes seen through the water (week 13 map 3's river has 131). Drawn 0.02 lower, under the
   // water's footprint, along with the water's bottom on it, the plate wins. Only where the block has a floor under its
@@ -548,7 +549,7 @@ self.TM = (() => {
         col[o + 2] = rgb[2];
       }
     }
-    renderArrays.seeThrough = !groups.length ? null : groups[0][3] == 3 ? 'finish' : 'water';
+    renderArrays.seeThrough = !groups.length ? null : groups[0][3] == 3 ? 'finish' : groups[0][3] == 4 ? 'checkpoint' : 'water';
     if (renderArrays.seeThrough == 'water') sinkPoolFloor(pos, groups, col, id);
     if (!groups.length) return { pos, col, groups: null };
     groups.unshift([0, groups[0][0], 0]);

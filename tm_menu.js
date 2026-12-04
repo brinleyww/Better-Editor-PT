@@ -177,7 +177,7 @@
     body.append(tabs, list);
     panel.append(head, body);
 
-    const state = { panel, title, search, name, tabs, list, none, tab: tabList[0], groups: new Map(), tabButtons: new Map(), entries: [], selected: null, recentGroup: null };
+    const state = { f, panel, title, search, name, tabs, list, none, tab: tabList[0], groups: new Map(), tabButtons: new Map(), entries: [], selected: null, recentGroup: null };
 
     const tabButton = (t) => {
       const b = document.createElement('button');
@@ -267,9 +267,75 @@
       }
       g.el.classList.toggle('off', !any);
     }
+    shown += fillOthers(state, words);
     state.none.textContent = state.tab == 'Recent' && !words.length ? 'Blocks you place show up here' : 'No blocks found';
     state.none.style.display = shown == 0 ? 'block' : 'none';
     for (const [t, b] of state.tabButtons) b.classList.toggle('selected', !words.length && t == state.tab);
+  }
+
+  // A search also lists what matches in the other categories (box gates live only under Stadium, so a search for
+  // checkpoints from Plastic found none of them), under a heading per category after this one's own. Clicking one opens
+  // its category with the same search and picks it there. At most OTHERS_MAX, so a short word stays quick.
+  const OTHERS_MAX = 96;
+  const catButtons = new Map(); // the game's category number -> its button in the category column
+  const catOf = (st) => (st.f == ROAD || FAMILIES[st.f] == 'RoadKit' ? 1 : 9 + st.f);
+  const lazyThumb = new IntersectionObserver((list) => {
+    for (const it of list) if (it.isIntersecting) it.target.__tmLoad?.();
+  });
+  function fillOthers(state, words) {
+    if (!state.others) {
+      state.others = document.createElement('div');
+      state.others.className = 'tm-group';
+    }
+    const g = state.others;
+    for (const b of g.querySelectorAll('button')) lazyThumb.unobserve(b);
+    g.textContent = '';
+    state.list.appendChild(g); // after any heading added since
+    if (!words.length) return 0;
+    let n = 0;
+    for (const st of panels.values()) {
+      if (st == state || !catButtons.has(catOf(st))) continue;
+      const hits = st.entries.filter((e) => words.every((w) => e.hay.includes(w)));
+      if (!hits.length || n >= OTHERS_MAX) continue;
+      const h = document.createElement('div');
+      h.className = 'tm-heading';
+      h.textContent = 'In ' + SURFACE_NAMES[st.f == ROAD ? ROAD : st.f] + ' blocks';
+      const grid = document.createElement('div');
+      grid.className = 'tm-grid';
+      for (const e of hits.slice(0, OTHERS_MAX - n)) {
+        const b = document.createElement('button'),
+          img = document.createElement('img'),
+          orig = e.image;
+        img.className = 'loading';
+        b.__tmLoad = () => {
+          b.__tmLoad = null;
+          const copy = () => {
+            img.src = orig.src;
+            img.className = '';
+          };
+          if (orig.getAttribute('src')) copy();
+          else {
+            orig.addEventListener('load', copy, { once: true });
+            thumb?.(e.part.i, orig);
+          }
+        };
+        b.appendChild(img);
+        b.title = e.label;
+        b.addEventListener('mouseenter', () => (state.name.textContent = e.label));
+        b.addEventListener('click', () => {
+          const q = state.search.value;
+          catButtons.get(catOf(st)).click();
+          st.search.value = q;
+          applyFilter(st);
+          e.button.click();
+        });
+        grid.appendChild(b);
+        lazyThumb.observe(b);
+        n++;
+      }
+      g.append(h, grid);
+    }
+    return n;
   }
 
   function fillRecent(state) {
@@ -388,6 +454,7 @@
         }
     },
     labelCategory(button, category) {
+      catButtons.set(+category, button);
       const name = CATEGORY_NAMES[category];
       if (!name || button.querySelector('.tm-cat-label')) return;
       const l = document.createElement('span');

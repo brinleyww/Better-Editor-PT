@@ -4135,5 +4135,12 @@
  "RoadKitGrassRoadChicane60x20R": 5540,
  "RoadKitGrassRoadChicane60x20L": 5541,
  "RoadKitGrassRoadChicane80x20R": 5542,
- "RoadKitGrassRoadChicane80x20L": 5543
+ "RoadKitGrassRoadChicane80x20L": 5543,
+ "PlasticCheckpointJoin": 5544,
+ "WoodCheckpointJoin": 5545,
+ "StadiumCheckpointJoin": 5546,
+ "IceCheckpointJoin": 5547,
+ "DirtCheckpointJoin": 5548,
+ "GrassCheckpointJoin": 5549,
+ "RoadKitCheckpointJoin": 5550
 }

@@ -23,7 +23,7 @@ Online features (leaderboards, multiplayer, profile sync) talk to Kodub's server
 
 ## What is in the editor
 
-Seven new categories sit near the top of the editor's block column, under the eraser and Road. Each opens a browser with tabs, a search box, a Recent tab and colour options.
+Seven new categories sit near the top of the editor's block column, under the eraser and Road. Each opens a browser with tabs, a search box, a Recent tab and colour options. A search also lists matching blocks from the other categories below this one's; clicking one opens its category with it picked.
 
 | Category | Tabs |
 |---|---|
@@ -119,7 +119,9 @@ The turbo roulette and the old reactor down and oriented plates are no longer of
 
 Trackmania 2020 keeps its car and surface tunings in encrypted packs, so every number here is this project's own estimate, set relative to how Trackmania's Stadium car drives on its road (PolyTrack's stock car on the stock road) and measured with `tools/test/tmphys.mjs`. A Trackmania install was read only for its catalogue: the surface materials, the gameplay effect ids, the per-wheel states the car keeps (wetness, icing) and the editor's block styles and categories.
 
-**Box gates** (Stadium, Box gates) come one per block, with any mix of left, right, top and bottom frame edges, so start, checkpoint and finish boxes can be any width and height. Pieces with the same checkpoint number count as one gate.
+**Box gates** (Stadium, Box gates) come one per block, with any mix of left, right, top and bottom frame edges, so start, checkpoint and finish boxes can be any width and height. Pieces with the same checkpoint number count as one gate, and pieces stacked on each other meet with no gap.
+
+**Expandable checkpoints** (next to the finish boxes in every gates tab, and a stock grey one in the Road browser) are the stock platform checkpoint, exactly as it looks, one block wide. Put them side by side, facing the same way or back to front, and they join into one wide checkpoint: the posts between them go and the banner runs straight across, like the stock wide checkpoint at any width. Give the pieces the same checkpoint number (the editor keeps the number you last picked) and they count as one gate; their triggers meet with no gap. The arch never collides, so a car can't hit a post that isn't drawn.
 
 **Finish boxes** (Gates in Plastic, Wood, Dirt and Grass, Box gates in Stadium, Ice gates in Ice) are see-through red blocks of finish trigger, one block wide and one block tall (or half as tall), as deep as the stock finish line. Stand one on any road or platform, beside another or on top of one: boxes that touch join into one bigger finish, drawn as one red sheet with a chequered finish frame round the outside of the whole shape (like Trackmania's finish gates), and their triggers meet with no gap. The car drives straight through them. A box leaves its bottom layer free, so it goes onto a road or platform without replacing it. They replace the round finish hoops, which are no longer in the browser; tracks that use hoops still load and finish as before.
 

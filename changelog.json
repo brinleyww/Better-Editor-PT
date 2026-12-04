@@ -1,5 +1,16 @@
 [
     {
+        "id": 40,
+        "version": "35.26",
+        "changes": [
+            "Expandable checkpoints: they look just like the normal platform checkpoint, but put them side by side and they join into one wide checkpoint with posts only at the ends",
+            "Every surface has one in its gates tab, and the Road browser has a plain grey one",
+            "Give the pieces the same checkpoint number and they count as one checkpoint",
+            "Box gates stacked on top of each other no longer have gaps in their posts",
+            "Searching in the block browser also shows matching blocks from the other categories, so box gates turn up from any surface"
+        ]
+    },
+    {
         "id": 39,
         "version": "35.25",
         "changes": [

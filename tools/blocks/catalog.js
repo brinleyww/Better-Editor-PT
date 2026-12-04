@@ -338,6 +338,27 @@ function finishBox(h) {
   tiles.box('FinishBox', [-10, 5, -1], [10, h, 1]);
   return { mesh: m, extra: { detector: { type: 1, center: [0, h / 2, 0], size: [20, h, 2] }, tileMesh: tiles, u: null } };
 }
+// An expandable checkpoint: the stock platform checkpoint, exactly (its platform on this surface, its floor marking, the
+// stock posts and banner), one block wide. Pieces placed side by side join into one wide checkpoint, like the stock wide
+// one: tm_water.js hides a post with another piece right beside it and runs the banner on to the block edge to meet the
+// next one. The arch is drawn with its own materials (CpJoinPost, CpJoinBanner: the stock colours) so it can be told
+// apart, and the banner is 2% thinner than the posts (0.104 against 0.106 either side of the gate), which is how the
+// shader tells a banner corner from a post corner where they meet. The arch never collides (build.js NO_PHYSICS): a
+// hidden post would stop a car in the middle of the gate. Its trigger is a whole block wide, so the triggers of joined
+// pieces meet, and pieces with the same checkpoint number count as one gate.
+function joinCheckpoint(st) {
+  const m = stockGate(st, 'Checkpoint', 'Plat', { arch: false });
+  for (const t of STOCK.Plane.Checkpoint.arch) {
+    const post = t[0] == 'RoadBarrier',
+      v = [0, 1, 2].map((k) => [t[1 + 3 * k], t[2 + 3 * k], t[3 + 3 * k] * (post ? 1 : 0.98)]);
+    m.tri(post ? 'CpJoinPost' : 'CpJoinBanner', v[0], v[1], v[2]);
+  }
+  return { mesh: m, extra: { detector: { type: 0, center: [0, 2.5, 0], size: [20, 5, 1] } } };
+}
+function putJoinCheckpoint(put, tab, st) {
+  const { mesh, extra } = joinCheckpoint(st);
+  put('CheckpointJoin', 'Expandable checkpoint', tab, 'Expandable checkpoint', mesh, extra);
+}
 // put(name, label, tab, sub, mesh, extra) for each finish box: a full block (20 high) and a half one (10 high).
 function putFinishBoxes(put, tab) {
   for (const [key, label, h] of [['', 'Finish box', 20], ['Half', 'Finish box, half height', 10]]) {
@@ -1149,6 +1170,7 @@ function buildSurface(surface) {
     // menu (finish boxes replace them); old tracks still load and finish with them.
     for (const W of widths.filter((W) => W.key != 'Narrow'))
       for (let n = 1; n <= 4; n++) put('FinishHoop' + W.key + n, 'Finish hoop, ' + n + ' block' + (n > 1 ? 's' : '') + ' wide, ' + W.fam, T, 'Finish hoop', hoopGate(st, W.gate, n), { ...detector('Finish', W.det), hidden: true });
+    putJoinCheckpoint(put, T, st);
     putFinishBoxes(put, T);
   }
 
@@ -1836,4 +1858,4 @@ function cyl(m, top, side, r, y0, y1, n) {
   }
 }
 
-module.exports = { buildChicaneGrass, styleFor, hoopRing, hoopGate, putFinishBoxes, PATTERNS, roadProfile, openProfile, platProfile, buildSurface, HALF_ROAD, DECK, DECAL, RAIL_TOP, TILT, DEG, smooth, hermite, every, deckPoly, railPoly, sidePoly, grassStrips, grassPatch, DIRT_VERGE, swept, roadPart, gateArch, paintBand, cyl, arcStepFor, FX, VEHICLES, vehicleArch, chevrons, loopSet, stockGate };
+module.exports = { buildChicaneGrass, styleFor, hoopRing, hoopGate, putJoinCheckpoint, putFinishBoxes, PATTERNS, roadProfile, openProfile, platProfile, buildSurface, HALF_ROAD, DECK, DECAL, RAIL_TOP, TILT, DEG, smooth, hermite, every, deckPoly, railPoly, sidePoly, grassStrips, grassPatch, DIRT_VERGE, swept, roadPart, gateArch, paintBand, cyl, arcStepFor, FX, VEHICLES, vehicleArch, chevrons, loopSet, stockGate };

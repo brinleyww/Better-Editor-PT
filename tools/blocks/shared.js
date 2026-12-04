@@ -3,7 +3,7 @@
 const G = require('./geom');
 const { Mesh, hPath, roadRings, sweep, patch, prism, add, mul, norm, TAU } = G;
 const C = require('./catalog');
-const { DECK, DECAL, DEG, HALF_ROAD, smooth, every, deckPoly, grassStrips, grassPatch, DIRT_VERGE, roadPart, gateArch, cyl, arcStepFor, FX, VEHICLES, vehicleArch, hoopRing, hoopGate, putFinishBoxes } = C;
+const { DECK, DECAL, DEG, HALF_ROAD, smooth, every, deckPoly, grassStrips, grassPatch, DIRT_VERGE, roadPart, gateArch, cyl, arcStepFor, FX, VEHICLES, vehicleArch, hoopRing, hoopGate, putJoinCheckpoint, putFinishBoxes } = C;
 
 // Concrete stands in for the stock grey; penalty grass mows in 5-unit stripes.
 const ST = {
@@ -184,6 +184,12 @@ function buildShared() {
           y1 = edges.includes('T') ? h - t : h;
         if (edges.includes('L')) bar(-10, y0, -10 + t, y1);
         if (edges.includes('R')) bar(10 - t, y0, 10, y1);
+        // Without a bottom edge a post starts at the deck, so one stacked on another piece left a gap at every layer.
+        // A filler runs it down to the piece's floor. It is drawn only (BoxSeam materials are in build.js NO_PHYSICS),
+        // so the collision mesh is the one it always was.
+        if (!edges.includes('B'))
+          for (const [e, x] of [['L', -10], ['R', 10 - t]])
+            if (edges.includes(e)) m.box(K.kind == 'Finish' ? 'BoxSeamBlack' : 'BoxSeam', [x, 0, -d], [x + t, y0, d]);
         if (edges.includes('T')) bar(-10, h - t, 10, h);
         if (edges.includes('B')) m.box(K.bar == 'Finish' ? 'FinishWhite' : K.bar, [-10, 0.21, -d], [10, 0.26, d], K.bar == 'Finish' ? 'FinishBlack' : 'ConcreteDark');
         // A piece with no edges is the open middle of a big box. It still needs a mesh, so it gets one hidden sliver.
@@ -207,6 +213,7 @@ function buildShared() {
         { R, yc } = hoopRing(m, n, false);
       put('FinishHoopAir' + n, 'Finish hoop in the air, ' + w, T, 'Finish hoop in the air', m, { detector: { type: 1, center: [0, yc, 0], size: [R * 1.4, R * 1.4, 2] }, hidden: true });
     }
+    putJoinCheckpoint(put, T, ST);
     putFinishBoxes(put, T);
   }
 

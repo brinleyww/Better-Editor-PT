@@ -1230,6 +1230,115 @@ self.TM.water = (() => {
     return m;
   }
 
+  // ---- expandable checkpoints --------------------------------------------------------------------------------------
+  // An expandable checkpoint (catalog.js joinCheckpoint) is the stock platform checkpoint, one block wide, its arch drawn
+  // with this material. Pieces side by side join into one wide checkpoint: where another piece stands right beside one
+  // (one block along its banner, at the same height, turned the same way or back to front) its post on that side is
+  // dropped and its banner runs on to the block edge to meet the next one. The vertex shader tells post from banner by
+  // how far it is off the gate's plane (posts 0.106, banner 0.104), so the mesh needs nothing extra. Like the finish
+  // boxes, each scene keeps the pieces it drew last frame: their origins and axes, three texels each (one column a
+  // piece), read by the piece's end vertices only. The shadow pass draws them with a depth material that drops the
+  // same posts, so a hidden post casts no shadow (where the page's three.js hands over its depth material class).
+  const JOIN_MAX = 1024;
+  let joinMat = null,
+    joinDepth = null;
+  const joinTex = { value: null },
+    joinCount = { value: 0 },
+    joinScenes = new WeakMap();
+
+  function buildJoin(s) {
+    const data = [[], [], []],
+      W = new Float32Array(16);
+    for (const o of s.drawn) {
+      const w = o.matrixWorld.elements,
+        n = o.isInstancedMesh ? o.count : 1;
+      for (let i = 0; i < n && data[0].length < JOIN_MAX * 4; i++) {
+        const m = o.isInstancedMesh ? o.instanceMatrix.array.subarray(i * 16, i * 16 + 16) : null;
+        for (let q = 0; q < 4; q++)
+          for (let r = 0; r < 4; r++)
+            W[q * 4 + r] = m ? w[r] * m[q * 4] + w[4 + r] * m[q * 4 + 1] + w[8 + r] * m[q * 4 + 2] + w[12 + r] * m[q * 4 + 3] : w[q * 4 + r];
+        const unit = (k) => {
+          const l = Math.hypot(W[k], W[k + 1], W[k + 2]) || 1;
+          return [W[k] / l, W[k + 1] / l, W[k + 2] / l, 0];
+        };
+        data[0].push(W[12], W[13], W[14], 0);
+        data[1].push(...unit(0));
+        data[2].push(...unit(4));
+      }
+    }
+    if (s.tex) s.tex.dispose();
+    s.n = data[0].length / 4;
+    s.tex = s.n ? floatTexture(data[0].concat(data[1], data[2]), s.n, 3) : null;
+  }
+
+  // Runs before each expandable checkpoint draw, the way finishSeams() does for the finish boxes.
+  function joinSeams(renderer, scene, camera, geometry, object) {
+    let s = joinScenes.get(scene);
+    if (!s) joinScenes.set(scene, (s = { frame: -1, drawn: [], key: '', tex: null, n: 0 }));
+    const f = renderer.info.render.frame;
+    if (s.frame != f) {
+      s.frame = f;
+      const key = (s.drawn = s.drawn.filter(intact)).map(seamKey).join('|');
+      if (key != s.key) {
+        s.key = key;
+        buildJoin(s);
+      }
+      s.drawn = [];
+    }
+    if (!s.drawn.includes(object)) s.drawn.push(object);
+    joinTex.value = s.tex;
+    joinCount.value = s.n;
+    if (joinDepth && object.customDepthMaterial !== joinDepth) object.customDepthMaterial = joinDepth;
+  }
+
+  // Before the vertex is placed: an arch vertex at an end (a post's, or the banner's end) looks for a piece beside it on
+  // its side. Arch vertices are known by how far off the gate's plane they are (posts 0.1062, banner 0.1041): the
+  // platform under it (in the same mesh for the shadow pass) has none there. Plain fixed loop, no early exit (see
+  // beFinRun on ANGLE).
+  const JOIN_VERTEX = `#include <begin_vertex>
+    float beZ = abs(transformed.z);
+    bool bePost = beZ > 0.105 && beZ < 0.108 && transformed.y > 0.15, beBanner = beZ > 0.103 && beZ < 0.105 && transformed.y > 4.0;
+    if (beJoinCount > 0 && abs(transformed.x) > 9.3 && (bePost || beBanner)) {
+      mat4 beM = modelMatrix;
+      #ifdef USE_INSTANCING
+        beM = modelMatrix * instanceMatrix;
+      #endif
+      float beS = transformed.x > 0.0 ? 1.0 : -1.0;
+      vec3 beX = normalize(beM[0].xyz), beY = normalize(beM[1].xyz), beWant = beM[3].xyz + beX * (20.0 * beS);
+      bool beNext = false;
+      for (int i = 0; i < ${JOIN_MAX}; i++) {
+        if (i >= beJoinCount) break;
+        vec3 o = texelFetch(beJoin, ivec2(i, 0), 0).xyz;
+        vec3 x = texelFetch(beJoin, ivec2(i, 1), 0).xyz, y = texelFetch(beJoin, ivec2(i, 2), 0).xyz;
+        if (distance(o, beWant) < 0.25 && abs(dot(x, beX)) > 0.99 && dot(y, beY) > 0.99) beNext = true;
+      }
+      if (beNext) {
+        if (bePost) transformed = vec3(0.0);
+        else transformed.x = 10.0 * beS;
+      }
+    }
+  `;
+  const joinCompile = (sh) => {
+    sh.uniforms.beJoin = joinTex;
+    sh.uniforms.beJoinCount = joinCount;
+    sh.vertexShader = 'uniform highp sampler2D beJoin;\nuniform int beJoinCount;\n' + sh.vertexShader.replace('#include <begin_vertex>', JOIN_VERTEX);
+  };
+
+  // Lit like the blocks (the page's block material class: Lambert in the editor, standard in Not So Weekly Shorts).
+  function makeJoin(three) {
+    three3 = three;
+    const m = new (three.G_z ?? three._4j)({ vertexColors: true });
+    m.onBeforeRender = joinSeams;
+    m.onBeforeCompile = joinCompile;
+    m.customProgramCacheKey = () => 'be-cp-join';
+    if (three.CSG) {
+      joinDepth = new three.CSG({ depthPacking: 3201 }); // RGBADepthPacking, as the shadow map's own
+      joinDepth.onBeforeCompile = joinCompile;
+      joinDepth.customProgramCacheKey = () => 'be-cp-join-depth';
+    }
+    return m;
+  }
+
   // ---- splashes ---------------------------------------------------------------------------------------------------
   const MAX = 900; // droplets alive at once, per scene
   const GRAVITY = 22;
@@ -1414,9 +1523,11 @@ self.TM.water = (() => {
   }
 
   return {
-    // The see-through material for group 1 of the part TM.renderArrays just built: water, or a finish box's.
+    // The material for group 1 of the part TM.renderArrays just built: see-through water or a finish box's, or the
+    // expandable checkpoints' (lit like the blocks, and registered for the track's shadows the same way).
     material(three) {
       if (self.TM.renderArrays?.seeThrough == 'finish') return (finishMat ??= makeFinish(three));
+      if (self.TM.renderArrays?.seeThrough == 'checkpoint') return lit((joinMat ??= makeJoin(three)));
       if (self.TM.waterLow?.()) {
         three3 = three;
         return self.TM.renderArrays.waterBox ? (lowGone ??= makeLowGone(three)) : lit((lowPlain ??= makeLowPlain(three)));

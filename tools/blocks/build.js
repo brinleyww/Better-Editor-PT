@@ -242,11 +242,20 @@ const MATERIALS = litAll({
   SceneFence: '#8a5d36',
   SceneFenceB: '#5f3f24',
   ScenePole: '#3d4148',
-}, [...STOCK_MATS, 'FinishBox', 'SceneWindow']);
+  // Expandable checkpoints (catalog.js joinCheckpoint): the stock checkpoint's post and banner colours, as their own
+  // materials so tm_water.js can join pieces side by side. Added last.
+  CpJoinPost: stockHex(0.075, 0.075, 0.075),
+  CpJoinBanner: stockHex(0.8, 0.5971, 0),
+  // Box gates (shared.js): the filler under a stacked piece's posts, drawn only, in the post's own colour (ConcreteDark,
+  // or the finish chequer's black). Added last.
+  BoxSeam: '#5d6068',
+  BoxSeamBlack: stockHex(0.0147, 0.0147, 0.0147),
+}, [...STOCK_MATS, 'FinishBox', 'SceneWindow', 'CpJoinPost', 'CpJoinBanner', 'BoxSeamBlack']);
 
 // Drawn but never collided with: the car sinks through water instead of driving on it, and drives through scenery's
-// tall grass (SceneGrass is only its blades) instead of stopping dead against it.
-const NO_PHYSICS = ['Water', 'WaterSide', 'FxTurboB', 'FxSuperB', 'FxResetB', 'FxNoEngineB', 'FxNoBrakeB', 'FxNoSteerB', 'FxCruiseB', 'FxFragileB', 'FxReactorB', 'FxReactor2B', 'FxSlowB', 'FxUltraB', 'FxBumperB', 'FxBumper2B', 'VehGlyph', 'VehIconDark', 'VehSnowB', 'VehRallyB', 'VehDesertB', 'VehStadiumB', 'FinishBox', 'SceneGrass'];
+// tall grass (SceneGrass is only its blades) instead of stopping dead against it. An expandable checkpoint's arch is
+// drawn without the posts between pieces, so it never collides: a hidden post would stop a car in the middle of the gate.
+const NO_PHYSICS = ['Water', 'WaterSide', 'FxTurboB', 'FxSuperB', 'FxResetB', 'FxNoEngineB', 'FxNoBrakeB', 'FxNoSteerB', 'FxCruiseB', 'FxFragileB', 'FxReactorB', 'FxReactor2B', 'FxSlowB', 'FxUltraB', 'FxBumperB', 'FxBumper2B', 'VehGlyph', 'VehIconDark', 'VehSnowB', 'VehRallyB', 'VehDesertB', 'VehStadiumB', 'FinishBox', 'SceneGrass', 'CpJoinPost', 'CpJoinBanner', 'BoxSeam', 'BoxSeamBlack'];
 // Materials that drive as their own surface wherever they sit inside a part of another one (part.r regions):
 // penalty grass (2) and dirt verges (5).
 const REGION_U = { Grass: 2, GrassB: 2, DirtVerge: 5, DirtVergeB: 5 };
