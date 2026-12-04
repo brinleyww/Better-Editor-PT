@@ -1,0 +1,448 @@
+// The Select tool of the track editor: a click on a placed block selects it, and a click on the same spot again selects
+// the next block overlapping there (two blocks in the same tile, or z-fighting on one surface). The selected block can
+// be deleted, turned, moved, recoloured or taken in hand, each one undo step.
+// 112.bundle.js opens it with the editor (TM.select.open) and gives it the editor's side through self.__beCupEditor.select.
+(() => {
+  self.TM = self.TM || {};
+  const SIZE = 5; // world units per tile (the editor's partSize)
+  const BLUE = 0x46c8ff;
+  const SAME_SPOT = 10; // px: a click this close to the last one picks the next block there
+  const COPLANAR = 0.5; // world units: hits this close behind the nearest one are on the same surface
+
+  let ed = null; // { ctx, three, camera }
+  let on = false; // the Select tool is in the editor's hand
+  let sel = null; // the selected part: the track's own record of it
+  let cands = []; // the parts the last click could pick, nearest first
+  let last = null; // where the last click was, screen px
+  let btn = null, ui = null, css = null, raf = 0;
+  let mark = null, hoverMark = null; // three.js objects drawing the selection and the block under the cursor
+  let ray = null, probe = null, hits = [];
+  let mouse = null, hoverDirty = false, hoverNext = 0, down = null;
+  let msgTimer = 0;
+  const thumbs = new Map(); // "id|colour" -> image url
+
+  const E = () => self.__beCupEditor;
+  const api = () => E()?.select;
+  const placed = () => E()?.scene().__bePlaced() ?? [];
+  const idOf = (p) => p.trackPartData.configuration.id;
+  const desc = (p) => ({
+    id: idOf(p),
+    x: p.x,
+    y: p.y,
+    z: p.z,
+    rotation: p.rotation,
+    rotationAxis: p.rotationAxis,
+    color: p.color,
+    checkpointOrder: p.checkpointOrder,
+    startOrder: p.startOrder,
+  });
+  const same = (a, b) =>
+    idOf(a) == b.id && a.x == b.x && a.y == b.y && a.z == b.z && a.rotation == b.rotation && a.rotationAxis == b.rotationAxis && a.color == b.color;
+  // The mesh a part is drawn with: Default colour is the environment's own.
+  const geometryOf = (p) => p.trackPartData.colors.get(0 == p.color ? api().envColor() : p.color)?.geometry ?? null;
+
+  // ---- Picking ---------------------------------------------------------------------------------------------------
+
+  // Every placed part the ray from this screen point goes through, nearest first, with where it first hits.
+  function hitsAt(cx, cy) {
+    const T = ed.three,
+      cv = ed.ctx.canvas,
+      b = cv.getBoundingClientRect(),
+      locked = self.__beCursorLock?.locked();
+    ray ??= new T.tBo();
+    probe ??= new T.eaF(undefined, new T.V9B({ side: T.$EB }));
+    probe.matrixAutoUpdate = !1;
+    ray.setFromCamera(locked ? new T.I9Y(0, 0) : new T.I9Y(((cx - b.left) / b.width) * 2 - 1, -((cy - b.top) / b.height) * 2 + 1), ed.camera());
+    const out = [];
+    for (const p of placed()) {
+      const g = geometryOf(p);
+      if (!g) continue;
+      probe.geometry = g;
+      probe.matrixWorld.copy(p.matrix);
+      hits.length = 0;
+      probe.raycast(ray, hits);
+      if (!hits.length) continue;
+      let h = hits[0];
+      for (const o of hits) o.distance < h.distance && (h = o);
+      out.push({ p, d: h.distance, at: h.point.clone() });
+    }
+    return out.sort((a, b) => a.d - b.d);
+  }
+
+  // What a click here could select, nearest first: the nearest block, the ones z-fighting with it, and every block that
+  // shares the tile the click went into (so a block hidden inside another can be reached too).
+  function candidatesAt(cx, cy) {
+    const h = hitsAt(cx, cy);
+    if (!h.length) return [];
+    const first = h[0],
+      into = first.at.clone().add(ray.ray.direction.clone().multiplyScalar(0.05)),
+      cell = [Math.floor(into.x / SIZE), Math.floor(into.y / SIZE), Math.floor(into.z / SIZE)], // tile x covers [5x, 5x + 5)
+      sc = E().scene(),
+      inCell = new Set();
+    for (const [a, b, c] of self.TM.tileCells(...cell))
+      for (const d of sc.getPartsAt(a, b, c)) for (const p of placed()) same(p, d) && inCell.add(p);
+    const out = h.filter((o) => o.d <= first.d + COPLANAR || inCell.has(o.p)).map((o) => o.p);
+    for (const p of inCell) out.includes(p) || out.push(p);
+    return out;
+  }
+
+  function onDown(e) {
+    down = e.button == 0 && active() && e.target === ed.ctx.canvas ? { x: e.clientX, y: e.clientY } : null;
+  }
+  function onClick(e) {
+    if (!down || !active() || e.target !== ed.ctx.canvas) return;
+    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+    down = null;
+    if (moved > 6) return; // a drag turned the camera
+    const c = candidatesAt(e.clientX, e.clientY),
+      again = last && Math.hypot(e.clientX - last.x, e.clientY - last.y) <= SAME_SPOT;
+    last = { x: e.clientX, y: e.clientY };
+    cands = c;
+    if (!c.length) return select(null);
+    const i = again && sel ? c.indexOf(sel) : -1;
+    select(c[i >= 0 ? (i + 1) % c.length : 0]);
+  }
+
+  // ---- Showing it ------------------------------------------------------------------------------------------------
+
+  function dropMark(m) {
+    if (!m) return;
+    m.parent?.remove(m);
+    for (const o of m.children) o.geometry !== m.userData.shared && o.geometry.dispose();
+    for (const o of m.children) o.material.dispose();
+  }
+  // A see-through overlay on the part's own mesh (drawn over it, so it wins any z-fight), and its box drawn through
+  // everything in front of it.
+  function makeMark(p, fill) {
+    const T = ed.three,
+      g = geometryOf(p);
+    if (!g) return null;
+    g.boundingBox ?? g.computeBoundingBox();
+    const { min: a, max: b } = g.boundingBox,
+      c = [
+        [a.x, a.y, a.z], [b.x, a.y, a.z], [b.x, a.y, b.z], [a.x, a.y, b.z],
+        [a.x, b.y, a.z], [b.x, b.y, a.z], [b.x, b.y, b.z], [a.x, b.y, b.z],
+      ],
+      pts = [];
+    for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]])
+      pts.push(new T.Pq0(...c[i]), new T.Pq0(...c[j]));
+    const box = new T.DXC(new T.LoY().setFromPoints(pts), new T.mrM({ color: BLUE, transparent: !0, opacity: fill ? 0.9 : 0.55, depthTest: !1 }));
+    box.renderOrder = 1000;
+    const m = new T.YJl();
+    m.matrixAutoUpdate = !1;
+    m.matrix.copy(p.matrix);
+    m.add(box);
+    if (fill) {
+      const o = new T.eaF(
+        g,
+        new T.V9B({ color: BLUE, transparent: !0, opacity: 0.4, depthWrite: !1, polygonOffset: !0, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
+      );
+      o.renderOrder = 999;
+      m.add(o);
+      m.userData.shared = g;
+    }
+    m.visible = !0;
+    ed.ctx.scene.add(m);
+    return m;
+  }
+  function redraw() {
+    dropMark(mark);
+    mark = sel ? makeMark(sel, !0) : null;
+    paint();
+  }
+
+  // ---- Editing ---------------------------------------------------------------------------------------------------
+
+  // Takes exactly this part off the track. deleteSpecificPart removes the first part with its id, place and turn, so
+  // a twin in another colour that comes before it in the track's list is moved behind it first.
+  function removeExact(p) {
+    const sc = E().scene(),
+      list = sc.__bePlaced(),
+      i = list.indexOf(p),
+      d = desc(p);
+    if (i < 0) return null;
+    const twin = list.slice(0, i).some((q) => idOf(q) == d.id && q.x == d.x && q.y == d.y && q.z == d.z && q.rotation == d.rotation && q.rotationAxis == d.rotationAxis);
+    twin && (list.splice(i, 1), list.unshift(p));
+    return sc.deleteSpecificPart(d.id, d.x, d.y, d.z, d.rotation, d.rotationAxis) && d;
+  }
+  function aboveGround(n) {
+    let ok = !0;
+    E().types().getPart(n.id).configuration.tiles.rotated(n.rotation, n.rotationAxis).forEach((dx, dy) => n.y + dy < 0 && (ok = !1));
+    return ok;
+  }
+  // The selected part again with some of its fields changed, as one undo step; the selection follows it.
+  function change(fields, why) {
+    if (!sel) return;
+    const n = { ...desc(sel), ...fields };
+    if (!aboveGround(n)) return say(why ?? 'It would go below the ground');
+    if (self.__beCupLock?.refuse(n.id)) return;
+    const r = removeExact(sel);
+    if (!r) return select(null);
+    const sc = E().scene();
+    sc.setPart(n.x, n.y, n.z, n.id, n.rotation, n.rotationAxis, n.color, n.checkpointOrder, n.startOrder);
+    const list = sc.__bePlaced();
+    sel = list[list.length - 1];
+    api().sound();
+    E().commit([r], [n]);
+    cands = [];
+    redraw();
+  }
+  function remove() {
+    if (!sel) return;
+    const r = removeExact(sel);
+    r && (api().sound(), E().commit([r], []));
+    select(null);
+  }
+  function turn() {
+    sel && change({ rotation: self.TM.nextTurn(sel.rotation, !!self.__beRot45) });
+  }
+  // dir: 'left', 'right', 'away', 'near' (along the grid axis closest to the camera's view), 'up' or 'down'.
+  function move(dir) {
+    if (!sel) return;
+    const up = 'up' == dir || 'down' == dir,
+      s = api().step(idOf(sel), up);
+    if (up) return change({ y: sel.y + ('up' == dir ? s : -s) });
+    const f = new ed.three.Pq0();
+    ed.camera().getWorldDirection(f);
+    const fwd = Math.abs(f.x) > Math.abs(f.z) ? [Math.sign(f.x), 0] : [0, Math.sign(f.z)],
+      right = [-fwd[1], fwd[0]],
+      v = { away: fwd, near: [-fwd[0], -fwd[1]], right, left: [-right[0], -right[1]] }[dir];
+    change({ x: sel.x + v[0] * s, z: sel.z + v[1] * s });
+  }
+  // Puts a block like this one in hand (same turn and colour) and leaves the Select tool.
+  function take() {
+    if (!sel) return;
+    const d = desc(sel);
+    select(null);
+    api().take(d) || say('This block is not in the menu');
+  }
+
+  // ---- Selection and its panel -----------------------------------------------------------------------------------
+
+  function select(p) {
+    sel = p;
+    p || (cands = []);
+    hoverDirty = !0;
+    redraw();
+  }
+  function active() {
+    return !!ed && on && !!api()?.ok();
+  }
+
+  function addCSS() {
+    css = document.createElement('style');
+    css.textContent = `
+.be-sel { position: absolute; left: 50%; bottom: 14px; z-index: 3; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px;
+  padding: 8px 26px 10px 18px; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); color: var(--text-color);
+  background-color: var(--surface-color); pointer-events: auto; font-size: 20px; white-space: nowrap; }
+.be-sel[hidden] { display: none; }
+*:has(> .be-recover:not([hidden])) > .be-sel { bottom: 72px; } /* above tm_tools.js's unsaved-work offer */
+.be-sel > .be-sel-head { display: flex; align-items: baseline; gap: 14px; }
+.be-sel > .be-sel-head > b { font-weight: normal; font-size: 22px; max-width: 520px; overflow: hidden; text-overflow: ellipsis; }
+.be-sel > .be-sel-head > span { font-size: 16px; opacity: 0.75; }
+.be-sel > .be-sel-row { display: flex; align-items: center; gap: 6px; }
+.be-sel .button { margin: 0; padding: 4px 12px; font-size: 18px; display: inline-flex; align-items: center; gap: 6px; }
+.be-sel .button > img { width: 22px; height: 22px; pointer-events: none; }
+.be-sel .button.be-del { background-color: #8a2c2c; }
+.be-sel .button.be-del:hover { background-color: #b23a3a; }
+.be-sel .be-sel-gap { width: 10px; }
+.be-sel .be-sel-colors { display: flex; gap: 4px; }
+.be-sel .be-sel-colors > .button { padding: 2px 4px; }
+.be-sel .be-sel-colors > .button > img { width: 34px; height: 34px; }
+.be-sel .be-sel-colors > .button.selected { background-color: var(--button-hover-color); outline: 2px solid #46c8ff; }
+.be-sel > .be-sel-msg { font-size: 16px; color: #ffd84a; }
+.be-sel > .be-sel-msg:empty { display: none; }
+.editor-ui > .side > .side-panel > .category-panel > button.be-select-tool > img { padding: 6px; box-sizing: border-box; }
+`;
+    document.head.appendChild(css);
+  }
+  function button(parent, html, title, fn, cls) {
+    const b = document.createElement('button');
+    b.className = 'button' + (cls ? ' ' + cls : '');
+    b.innerHTML = html;
+    b.title = title;
+    b.addEventListener('mousedown', (e) => e.stopPropagation());
+    b.addEventListener('click', (e) => (e.stopPropagation(), api()?.click(), fn()));
+    parent.appendChild(b);
+    return b;
+  }
+  function makeUI() {
+    css ?? addCSS();
+    const box = document.createElement('div');
+    box.className = 'be-sel';
+    box.hidden = !0;
+    box.innerHTML = '<div class="be-sel-head"><b></b><span></span></div><div class="be-sel-row"></div><div class="be-sel-row be-sel-colors"></div><div class="be-sel-msg"></div>';
+    const row = box.children[1],
+      img = (n, r) => '<img src="images/' + n + '.svg"' + (r ? ' style="transform: rotate(' + r + 'deg)"' : '') + '>';
+    button(row, img('paint') + 'Pick', 'Take a block like this in hand, same turn and colour (G)', take);
+    button(row, img('rotate') + 'Turn', 'Turn it (R)', turn);
+    row.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-gap' }));
+    button(row, img('arrow_left'), 'Move left (Shift + Left)', () => move('left'));
+    button(row, img('arrow_up'), 'Move away from the camera (Shift + Up)', () => move('away'));
+    button(row, img('arrow_down'), 'Move toward the camera (Shift + Down)', () => move('near'));
+    button(row, img('arrow_right'), 'Move right (Shift + Right)', () => move('right'));
+    button(row, img('arrow_up') + 'Up', 'Move up (Shift + Page Up)', () => move('up'));
+    button(row, img('arrow_down') + 'Down', 'Move down (Shift + Page Down)', () => move('down'));
+    row.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-gap' }));
+    button(row, img('delete') + 'Delete', 'Delete it (Delete)', remove, 'be-del');
+    api().root().appendChild(box);
+    return { box, name: box.querySelector('b'), info: box.querySelector('.be-sel-head > span'), colors: box.children[2], msg: box.children[3], colorsOf: null };
+  }
+  function say(t) {
+    if (!ui) return;
+    ui.msg.textContent = t;
+    clearTimeout(msgTimer);
+    msgTimer = setTimeout(() => ui && (ui.msg.textContent = ''), 2500);
+  }
+  // Fills the panel for the selection (hidden when there is none).
+  function paint() {
+    if (!ui) return;
+    ui.box.hidden = !sel;
+    if (!sel) return;
+    const id = idOf(sel),
+      n = cands.length,
+      i = cands.indexOf(sel);
+    ui.name.textContent = api().label(id) ?? 'Block ' + id;
+    ui.info.textContent = n > 1 && i >= 0 ? i + 1 + ' of ' + n + ' here, click again for the next' : '';
+    // Colour choices, as in the block menu: Default (the environment's) and each colour the block has.
+    const key = id + '|' + sel.color;
+    if (ui.colorsOf === key) return;
+    ui.colorsOf = key;
+    ui.colors.innerHTML = '';
+    const colours = [...sel.trackPartData.colors.keys()];
+    if (colours.length <= 1) return;
+    for (const c of [0, ...colours]) {
+      const b = button(ui.colors, '<img>', 0 == c ? 'Default colour' : 'Colour', () => sel && sel.color != c && change({ color: c }));
+      c == sel.color && b.classList.add('selected');
+      const im = b.firstChild,
+        k = id + '|' + c;
+      thumbs.has(k)
+        ? (im.src = thumbs.get(k))
+        : api()
+            .thumb(id, c)
+            .then((u) => (thumbs.set(k, u), (im.src = u)))
+            .catch(() => {});
+    }
+  }
+
+  function onKey(e) {
+    if (!active() || !sel || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if ('INPUT' == tag || 'TEXTAREA' == tag) return;
+    const a = api();
+    let act = null;
+    if ('Escape' == e.code) act = () => select(null);
+    else if ('Backspace' == e.code || a.key(e, 'EditorDelete')) act = remove;
+    else if (a.key(e, 'EditorRotatePart')) act = turn;
+    else if (a.key(e, 'EditorPick')) act = take;
+    else if (e.shiftKey) {
+      const d = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'away', ArrowDown: 'near', PageUp: 'up', PageDown: 'down' }[e.code];
+      d && (act = () => move(d));
+    }
+    if (!act) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    (e.repeat && act === remove) || act(); // a held Delete does not go on to the next block
+  }
+  function onMove(e) {
+    mouse = { x: e.clientX, y: e.clientY, on: e.target === ed?.ctx.canvas };
+    hoverDirty = !0;
+  }
+
+  // Every frame: leave the tool when the editor's hand holds something again, drop a selection that undo took away,
+  // hide everything while a dialog is open or the track is being tested, and mark the block under the cursor.
+  function frame() {
+    raf = requestAnimationFrame(frame);
+    const a = api();
+    if (!a) return;
+    if (on && !a.idle()) setOn(!1);
+    if (sel && !placed().includes(sel)) {
+      const d = desc(sel);
+      select(placed().find((p) => same(p, d)) ?? null);
+    }
+    const show = on && a.ok();
+    mark && (mark.visible = show);
+    ui && (ui.box.hidden = !show || !sel);
+    // The hover test goes through every block, so on a big track it runs less often (at most 1/8 of the time).
+    const now = performance.now();
+    if ((hoverDirty && now >= hoverNext) || (!show && hoverMark)) {
+      hoverDirty = !1;
+      let p = show && mouse?.on && !self.__beCursorLock?.locked() ? (hitsAt(mouse.x, mouse.y)[0]?.p ?? null) : null;
+      hoverNext = now + Math.max(30, 8 * (performance.now() - now));
+      p === sel && (p = null);
+      if (p !== (hoverMark?.userData.part ?? null)) {
+        dropMark(hoverMark);
+        hoverMark = p && makeMark(p, !1);
+        hoverMark && (hoverMark.userData.part = p);
+      }
+    }
+  }
+
+  function setOn(v) {
+    if (on == v) return;
+    on = v;
+    btn?.classList.toggle('selected', v);
+    v ? api().hold() : (select(null), (last = null), dropMark(hoverMark), (hoverMark = null));
+  }
+
+  self.TM.select = {
+    // ctx: the renderer context (scene, canvas); three: the bundle's three.js; camera(): the editor camera.
+    open(ctx, three, camera) {
+      try {
+        this.attach(ctx, three, camera);
+      } catch (err) {
+        console.warn('Select tool:', err); // the editor works without it
+        this.close();
+      }
+    },
+    attach(ctx, three, camera) {
+      this.close();
+      ed = { ctx, three, camera };
+      const a = api();
+      if (!a) return (ed = null);
+      ui = makeUI();
+      btn = document.createElement('button');
+      btn.className = 'be-select-tool';
+      btn.innerHTML = '<img src="images/select.svg">';
+      btn.title = 'Select: click a block to select it, click the same spot again for the next block there';
+      const l = document.createElement('span');
+      l.className = 'tm-cat-label';
+      l.textContent = 'Select';
+      btn.appendChild(l);
+      btn.addEventListener('click', () => (a.click(), setOn(!0)));
+      a.panel().prepend(btn);
+      window.addEventListener('mousedown', onDown, !0);
+      window.addEventListener('click', onClick, !0);
+      window.addEventListener('keydown', onKey, !0);
+      window.addEventListener('mousemove', onMove, { passive: !0 });
+      raf = requestAnimationFrame(frame);
+    },
+    close() {
+      if (!ed) return;
+      setOn(!1);
+      cancelAnimationFrame(raf);
+      window.removeEventListener('mousedown', onDown, !0);
+      window.removeEventListener('click', onClick, !0);
+      window.removeEventListener('keydown', onKey, !0);
+      window.removeEventListener('mousemove', onMove);
+      dropMark(mark);
+      dropMark(hoverMark);
+      mark = hoverMark = null;
+      btn?.remove();
+      ui?.box.remove();
+      ed = ui = btn = null;
+      on = !1;
+      sel = null;
+    },
+    // For tools/test/select.mjs.
+    state: () => ({ on, sel: sel ? desc(sel) : null, cands: cands.map(desc), hover: hoverMark?.userData.part ? desc(hoverMark.userData.part) : null }),
+    setOn: (v) => setOn(!!v),
+    // Page px of a world point, for tests.
+    screen(x, y, z) {
+      if (!ed) return null;
+      const v = new ed.three.Pq0(x, y, z).project(ed.camera()),
+        r = ed.ctx.canvas.getBoundingClientRect();
+      return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
+    },
+  };
+})();

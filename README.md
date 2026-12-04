@@ -129,6 +129,18 @@ Trackmania 2020 keeps its car and surface tunings in encrypted packs, so every n
 
 The grid button (bottom left) now has three steps: large (a whole block), small (a quarter of a block, 5 units) and fine (half of the small step, 2.5 units). On the fine grid our blocks move in 2.5-unit steps, sideways and in height (the height buttons and keys go up and down by half a layer). Stock blocks and gates (start, checkpoints, finish, effect gates) keep to the small grid even then, because the physics engine only takes them at whole steps. A track with blocks on the fine grid exports as a normal `PolyTrackBE1…` code with a flag for half steps (see [docs/TRACK_CODE_FORMAT.md](docs/TRACK_CODE_FORMAT.md)).
 
+### Select
+
+**Select** (above Erase in the category column) puts nothing in hand: click a block on the track to select it. It lights up blue and a panel at the bottom gives its name and what you can do with it. Click the same spot again and the next block there is selected instead: blocks crossing on one tile, two z-fighting on one surface, or one hidden inside another (everything in the tile the click went into counts), with "1 of 2 here" in the panel. A click on empty ground lets go. While Select is on, the block under the cursor gets a faint outline.
+
+- **Pick** (G): take a block like this one in hand, with its turn and colour, and go back to placing.
+- **Turn** (R): turn it in place, by 45 degrees when the step button says 45°.
+- **Move** (arrows in the panel, or Shift + arrow keys): one grid step left, right, away or toward, by the camera's view; **Up** and **Down** (Shift + Page Up / Page Down) one layer, half a layer on the fine grid. It will not go below the ground.
+- **Colour**: the same choices as the block menu.
+- **Delete** (Delete, X or Backspace).
+
+Each change is one undo step. Esc lets go of the selection; picking anything from the menu, copy, cut or paste leaves Select.
+
 ### Between building and testing
 
 - **Driving line:** every Test run is recorded. Back in the editor, the line you drove is drawn on the track, coloured from blue (slow) to red (your top speed), with a pin where the run ended: green on a finish, red where the car stopped, fell or was reset. Hover the line to see the speed and race time at that point.

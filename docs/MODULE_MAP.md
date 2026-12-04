@@ -36,5 +36,6 @@ Better Editor's own code, written for readability:
 |---|---|
 | `tm_runtime.js` | Geometry, physics hookup, effects, BE1 codes |
 | `tm_menu.js` | The block browser for the Plastic, Wood and Stadium categories |
+| `tm_select.js` | The editor's Select tool: picking placed blocks by their meshes, cycling through overlapping ones, and editing the selected block (the editor side is `self.__beCupEditor.select`) |
 | `tools/blocks/` | Block generator |
 | `tools/patch.js` | Every change made to the original bundles |

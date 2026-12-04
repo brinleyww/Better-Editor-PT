@@ -3723,6 +3723,51 @@
                   ((0, i.gn)(this, ge, "f").disabled = 0 == u.length),
                   ((0, i.gn)(this, fe, "f").disabled = 0 == r.length));
               },
+              select: {
+                root: () => (0, i.gn)(this, re, "f"),
+                panel: () => (0, i.gn)(this, ue, "f"),
+                idle: () =>
+                  null == (0, i.gn)(this, xn, "f") &&
+                  null == (0, i.gn)(this, Wn, "f") &&
+                  !(0, i.gn)(this, An, "f") &&
+                  !(0, i.gn)(this, Mn, "f"),
+                hold: () => {
+                  ((0, i.GG)(this, An, !1, "f"),
+                    (0, i.GG)(this, Mn, !1, "f"),
+                    (0, i.GG)(this, En, null, "f"),
+                    (0, i.GG)(this, Wn, null, "f"),
+                    (0, i.gn)(this, Kt, "m", $n).call(this, null),
+                    (0, i.GG)(this, Nn, void 0, "f"));
+                  for (const e of (0, i.gn)(this, zn, "f")) (e.button.classList.remove("selected"), e.partPanel.classList.add("hidden"));
+                },
+                ok: () => (0, i.gn)(this, Kt, "m", ci).call(this),
+                key: (t, k) => f.checkKeyBinding(t, st.A[k]),
+                label: (id) => (0, i.gn)(this, Gn, "f").find((e) => e.id === id)?.button.__tm?.label ?? null,
+                take: (p) => {
+                  const a = (0, i.gn)(this, Gn, "f").findIndex((e) => null != e.id && e.id == p.id);
+                  return (
+                    a >= 0 &&
+                    ((0, i.GG)(this, ln, p.rotation, "f"),
+                    ((0, i.gn)(this, Ge, "f").rotation = p.rotation),
+                    (0, i.GG)(this, cn, p.rotationAxis, "f"),
+                    ((0, i.gn)(this, Ge, "f").rotationAxis = p.rotationAxis),
+                    (0, i.GG)(this, yn, p.color, "f"),
+                    (0, i.gn)(this, Kt, "m", Qn).call(this, (0, i.gn)(this, Gn, "f")[a].category),
+                    (0, i.gn)(this, Kt, "m", $n).call(this, a),
+                    !0)
+                  );
+                },
+                thumb: (id, c) =>
+                  c == at.A.Default ? Promise.resolve("images/empty.svg") : Rt((0, i.gn)(this, Jt, "f").getPart(id).colors.get(c)),
+                envColor: () => {
+                  const e = (0, i.gn)(this, jt, "f").environment;
+                  return e == Dt.A.Winter ? at.A.Winter : e == Dt.A.Desert ? at.A.Desert : at.A.Summer;
+                },
+                // One grid step for moving the part: the editor's grid sideways, a whole tile (half on the fine grid) in height.
+                step: (id, up) => (!up && (0, i.gn)(this, dn, "f") ? 4 : self.__beGridFine && self.TM.fineOk(id) ? 0.5 : 1),
+                click: () => (0, i.gn)(this, Ft, "f").playUIClick(),
+                sound: () => (0, i.gn)(this, Kt, "m", si).call(this),
+              },
               types: () => (0, i.gn)(this, Jt, "f"),
               choose: (id) => {
                 const g = (0, i.gn)(this, Gn, "f"),
@@ -4391,6 +4436,7 @@
             (0, i.gn)(this, pi, "f").refreshMeshes(),
             h.setCamera((0, i.gn)(this, bi, "f").camera),
             self.TM.tools.open(h, w, () => (0, i.gn)(this, bi, "f")?.camera, (t, e, n) => (0, i.gn)(this, bi, "f")?.beLook(t, e, n)),
+            self.TM.select?.open(h, w, () => (0, i.gn)(this, bi, "f")?.camera),
             (self.__beCupView = (v) => (0, i.gn)(this, bi, "f")?.beView(v)),
             (self.__beCupHand = (h) => (0, i.gn)(this, bi, "f")?.beHand(h)),
             (0, i.gn)(this, bi, "f").setTestCallback(() => {
@@ -4403,7 +4449,7 @@
             }));
         }
         dispose() {
-          (self.TM.tools.close(), (0, i.gn)(this, bi, "f").dispose(), (0, i.gn)(this, pi, "f").clear());
+          (self.TM.tools.close(), self.TM.select?.close(), (0, i.gn)(this, bi, "f").dispose(), (0, i.gn)(this, pi, "f").clear());
         }
         update(t) {
           (ki.ip() || (0, i.gn)(this, bi, "f").update(t),

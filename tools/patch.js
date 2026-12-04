@@ -33,6 +33,7 @@ apply('index.html', [
   ['NSWS cup watch', '<script defer="defer" src="nsws_cup.js"></script>', '<script defer="defer" src="nsws_cup.js"></script><script defer="defer" src="nsws_watch.js"></script>'],
   // Not So Weekly Shorts' Lock cursor key: first after the prefs, so it sees keys and clicks before the editor.
   ['NSWS cursor lock', '<script defer="defer" src="nsws_prefs.js"></script>', '<script defer="defer" src="nsws_prefs.js"></script><script defer="defer" src="nsws_cursor_lock.js"></script>'],
+  ['Select tool', '<script defer="defer" src="tm_tools.js"></script>', '<script defer="defer" src="tm_tools.js"></script><script defer="defer" src="tm_select.js"></script>'],
 ]);
 
 apply('main.bundle.js', [
@@ -933,6 +934,67 @@ apply('112.bundle.js', [
   ["sun direction is the time of day: helpers","            k.appendChild(A));\n          const M = document.createElement(\"div\");\n          ((M.className = \"setting\"), f.appendChild(M));","            k.appendChild(A));\n          // The sun direction is the time of day (drawing only, players race the same track and board): the sun goes round\n          // once a day, 12:00 at the default 56 degrees and later as the angle goes up. 19:00 to 05:00 is a night track.\n          const todHour = (deg) => (((12 + (deg - 56) / 15) % 24) + 24) % 24,\n            todNight = (deg) => {\n              const h = todHour(deg);\n              return h >= 19 || h < 5;\n            },\n            todText = (sun) => {\n              const deg = sun.toDegrees(),\n                h = todHour(deg),\n                m = Math.round(60 * h) % 1440,\n                night = !0 === sun.night,\n                part =\n                  night != todNight(deg)\n                    ? night\n                      ? \"Night\"\n                      : \"Day\"\n                    : night\n                      ? \"Night\"\n                      : h < 7\n                        ? \"Sunrise\"\n                        : h < 11\n                          ? \"Morning\"\n                          : h < 13\n                            ? \"Noon\"\n                            : h < 17\n                              ? \"Afternoon\"\n                              : \"Sunset\";\n              return \"Time of day: \" + String(Math.floor(m / 60)).padStart(2, \"0\") + \":\" + String(m % 60).padStart(2, \"0\") + \" (\" + part + \")\";\n            };\n          const M = document.createElement(\"div\");\n          ((M.className = \"setting\"), f.appendChild(M));"],
   ["sun direction is the time of day: slider","            P.addEventListener(\"input\", () => {\n              ((o.sunDirection = qt.A.fromDegrees(parseInt(P.value, 10))),\n                (C.textContent = P.value),\n                W ??\n                  (W = setTimeout(() => {\n                    (o.refreshMeshes(), (W = null));\n                  }, 100)));\n            }),\n            M.appendChild(P));","            P.addEventListener(\"input\", () => {\n              const sun = qt.A.fromDegrees(parseInt(P.value, 10));\n              (todNight(sun.toDegrees()) && (sun.night = !0),\n                (o.sunDirection = sun),\n                (C.textContent = P.value),\n                (tod.textContent = todText(sun)),\n                W ??\n                  (W = setTimeout(() => {\n                    (o.refreshMeshes(), (W = null));\n                  }, 100)));\n            }),\n            M.appendChild(P));\n          const tod = document.createElement(\"div\");\n          ((tod.textContent = todText(o.sunDirection)),\n            (tod.style.cssText = \"margin: 6px 0 0; font-size: 24px; color: var(--text-color); opacity: 0.6\"),\n            M.appendChild(tod));"],
   ["test from checkpoint: k.appendChild(x));", "              ((0, i.gn)(this, Ft, \"f\").playUIClick(), self.__beTestHook?.() || (0, i.gn)(this, Kt, \"m\", Hn).call(this));\n            }),\n            k.appendChild(x),\n            (self.__beEditorCurrent = () => {\n              const t = (0, i.gn)(this, un, \"f\"),", "              ((0, i.gn)(this, Ft, \"f\").playUIClick(), self.__beTestHook?.() || (0, i.gn)(this, Kt, \"m\", Hn).call(this));\n            }),\n            k.appendChild(x));\n          // Test from checkpoint (tm_tools.js): click a checkpoint and the Test starts there, Trackmania respawn style.\n          const xc = document.createElement(\"button\");\n          ((xc.className = \"button\"),\n            (xc.innerHTML = '<img class=\"button-icon\" src=\"images/test.svg\"> '),\n            xc.append(\"From checkpoint\"),\n            (xc.title = \"Test from a checkpoint, with the speed and time you had going through it in your last Test\"),\n            xc.addEventListener(\"click\", () => {\n              if (((0, i.gn)(this, Ft, \"f\").playUIClick(), self.TM.tools.picking())) return;\n              if (null == (0, i.gn)(this, jt, \"f\").getStartTransform()) return (0, i.gn)(this, Kt, \"m\", Hn).call(this);\n              \"none\" == self.TM.tools.pickCheckpoint((0, i.gn)(this, jt, \"f\"), () => (0, i.gn)(this, Kt, \"m\", Hn).call(this)) &&\n                (0, i.gn)(this, Kt, \"m\", Yn).call(this, \"This track has no checkpoints\", !1);\n            }),\n            k.appendChild(xc),\n            (self.__beEditorCurrent = () => {\n              const t = (0, i.gn)(this, un, \"f\"),"],
+  // tm_select.js, the Select tool: click a placed block to select it, click the same spot again for the next block
+  // overlapping there. The editor gives it an empty hand (no part, eraser, paste or copy box), the category column for
+  // its button, and what it needs to edit the selected block through the usual undo list (commit).
+  [
+    'select tool: editor side',
+    `              types: () => (0, i.gn)(this, Jt, "f"),
+              choose: (id) => {`,
+    `              select: {
+                root: () => (0, i.gn)(this, re, "f"),
+                panel: () => (0, i.gn)(this, ue, "f"),
+                idle: () =>
+                  null == (0, i.gn)(this, xn, "f") &&
+                  null == (0, i.gn)(this, Wn, "f") &&
+                  !(0, i.gn)(this, An, "f") &&
+                  !(0, i.gn)(this, Mn, "f"),
+                hold: () => {
+                  ((0, i.GG)(this, An, !1, "f"),
+                    (0, i.GG)(this, Mn, !1, "f"),
+                    (0, i.GG)(this, En, null, "f"),
+                    (0, i.GG)(this, Wn, null, "f"),
+                    (0, i.gn)(this, Kt, "m", $n).call(this, null),
+                    (0, i.GG)(this, Nn, void 0, "f"));
+                  for (const e of (0, i.gn)(this, zn, "f")) (e.button.classList.remove("selected"), e.partPanel.classList.add("hidden"));
+                },
+                ok: () => (0, i.gn)(this, Kt, "m", ci).call(this),
+                key: (t, k) => f.checkKeyBinding(t, st.A[k]),
+                label: (id) => (0, i.gn)(this, Gn, "f").find((e) => e.id === id)?.button.__tm?.label ?? null,
+                take: (p) => {
+                  const a = (0, i.gn)(this, Gn, "f").findIndex((e) => null != e.id && e.id == p.id);
+                  return (
+                    a >= 0 &&
+                    ((0, i.GG)(this, ln, p.rotation, "f"),
+                    ((0, i.gn)(this, Ge, "f").rotation = p.rotation),
+                    (0, i.GG)(this, cn, p.rotationAxis, "f"),
+                    ((0, i.gn)(this, Ge, "f").rotationAxis = p.rotationAxis),
+                    (0, i.GG)(this, yn, p.color, "f"),
+                    (0, i.gn)(this, Kt, "m", Qn).call(this, (0, i.gn)(this, Gn, "f")[a].category),
+                    (0, i.gn)(this, Kt, "m", $n).call(this, a),
+                    !0)
+                  );
+                },
+                thumb: (id, c) =>
+                  c == at.A.Default ? Promise.resolve("images/empty.svg") : Rt((0, i.gn)(this, Jt, "f").getPart(id).colors.get(c)),
+                envColor: () => {
+                  const e = (0, i.gn)(this, jt, "f").environment;
+                  return e == Dt.A.Winter ? at.A.Winter : e == Dt.A.Desert ? at.A.Desert : at.A.Summer;
+                },
+                // One grid step for moving the part: the editor's grid sideways, a whole tile (half on the fine grid) in height.
+                step: (id, up) => (!up && (0, i.gn)(this, dn, "f") ? 4 : self.__beGridFine && self.TM.fineOk(id) ? 0.5 : 1),
+                click: () => (0, i.gn)(this, Ft, "f").playUIClick(),
+                sound: () => (0, i.gn)(this, Kt, "m", si).call(this),
+              },
+              types: () => (0, i.gn)(this, Jt, "f"),
+              choose: (id) => {`,
+  ],
+  [
+    'select tool: opens with the editor',
+    '            (self.__beCupView = (v) => (0, i.gn)(this, bi, "f")?.beView(v)),',
+    '            self.TM.select?.open(h, w, () => (0, i.gn)(this, bi, "f")?.camera),\n            (self.__beCupView = (v) => (0, i.gn)(this, bi, "f")?.beView(v)),',
+  ],
+  ['select tool: closes with the editor', '(self.TM.tools.close(), (0, i.gn)(this, bi, "f").dispose()', '(self.TM.tools.close(), self.TM.select?.close(), (0, i.gn)(this, bi, "f").dispose()'],
 ]);
 
 // The worker keeps its own copy of the part table and track reader, under different minified names.

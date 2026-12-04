@@ -1,5 +1,15 @@
 [
     {
+        "id": 38,
+        "version": "35.24",
+        "changes": [
+            "New Select tool above Erase: click a block on the track to select it",
+            "Click the same spot again to select the next block there, like one z-fighting with it or hidden inside it",
+            "A selected block can be turned, moved, raised, recoloured, deleted or picked up to place more like it",
+            "Keys for a selected block: R turns it, Delete deletes it, G picks it up, Shift + arrows and Shift + Page Up/Down move it, Esc lets go"
+        ]
+    },
+    {
         "id": 37,
         "version": "35.23",
         "changes": [
