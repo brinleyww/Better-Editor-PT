@@ -1,5 +1,15 @@
 [
     {
+        "id": 42,
+        "version": "35.28",
+        "changes": [
+            "Expandable checkpoints for roads and open roads too",
+            "Expandable checkpoint extensions: stack them on top to make a checkpoint taller",
+            "Select an expandable checkpoint and press Taller or Shorter (Shift + T, Shift + G) to change its height in one go",
+            "An expandable checkpoint placed next to another takes its number, and joined pieces show one number"
+        ]
+    },
+    {
         "id": 41,
         "version": "35.27",
         "changes": [

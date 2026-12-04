@@ -1231,13 +1231,14 @@ self.TM.water = (() => {
   }
 
   // ---- expandable checkpoints --------------------------------------------------------------------------------------
-  // An expandable checkpoint (catalog.js joinCheckpoint) is the stock platform checkpoint, one block wide, its arch drawn
-  // with this material. Pieces side by side join into one wide checkpoint: where another piece stands right beside one
-  // (one block along its banner, at the same height, turned the same way or back to front) its post on that side is
-  // dropped and its banner runs on to the block edge to meet the next one. The vertex shader tells post from banner by
+  // An expandable checkpoint (catalog.js joinCheckpoint) is the stock platform or road checkpoint, one block wide, its
+  // arch drawn with this material; an extension (no floor) stacks on top of one. Pieces side by side join into one wide
+  // checkpoint: where another piece stands right beside one (one block along its banner, at the same height, turned the
+  // same way or back to front) its post on that side is dropped and its banner runs on to the block edge to meet the
+  // next one. Stacked pieces join into one tall checkpoint. The vertex shader tells post from banner by
   // how far it is off the gate's plane (posts 0.106, banner 0.104), so the mesh needs nothing extra. Like the finish
   // boxes, each scene keeps the pieces it drew last frame: their origins and axes, three texels each (one column a
-  // piece), read by the piece's end vertices only. The shadow pass draws them with a depth material that drops the
+  // piece), read by the arch vertices only. The shadow pass draws them with a depth material that drops the
   // same posts, so a hidden post casts no shadow (where the page's three.js hands over its depth material class).
   const JOIN_MAX = 1024;
   let joinMat = null,
@@ -1291,30 +1292,36 @@ self.TM.water = (() => {
     if (joinDepth && object.customDepthMaterial !== joinDepth) object.customDepthMaterial = joinDepth;
   }
 
-  // Before the vertex is placed: an arch vertex at an end (a post's, or the banner's end) looks for a piece beside it on
-  // its side. Arch vertices are known by how far off the gate's plane they are (posts 0.1062, banner 0.1041): the
-  // platform under it (in the same mesh for the shadow pass) has none there. Plain fixed loop, no early exit (see
-  // beFinRun on ANGLE).
+  // Before the vertex is placed: an arch vertex looks for a piece beside it on its side and for one right on top of it.
+  // Arch vertices are known by how far off the gate's plane they are (posts 0.1062, banner 0.1041): the floor under it
+  // (in the same mesh for the shadow pass) has none there. Every banner vertex is at a banner end (stock: the inner face
+  // of a post), so a whole banner can be stretched or hidden. A piece beside: that side's post goes and the banner runs
+  // on to the block edge. A piece on top (an extension or another expandable checkpoint, 5 units up with the same axes):
+  // the banner goes and the post tops (4.915) rise to the layer's top, where the posts above start. Plain fixed loop, no
+  // early exit (see beFinRun on ANGLE).
   const JOIN_VERTEX = `#include <begin_vertex>
     float beZ = abs(transformed.z);
-    bool bePost = beZ > 0.105 && beZ < 0.108 && transformed.y > 0.15, beBanner = beZ > 0.103 && beZ < 0.105 && transformed.y > 4.0;
-    if (beJoinCount > 0 && abs(transformed.x) > 9.3 && (bePost || beBanner)) {
+    bool bePost = beZ > 0.105 && beZ < 0.108, beBanner = beZ > 0.103 && beZ < 0.105;
+    if (beJoinCount > 0 && abs(transformed.x) > 1.0 && (bePost || beBanner)) {
       mat4 beM = modelMatrix;
       #ifdef USE_INSTANCING
         beM = modelMatrix * instanceMatrix;
       #endif
       float beS = transformed.x > 0.0 ? 1.0 : -1.0;
-      vec3 beX = normalize(beM[0].xyz), beY = normalize(beM[1].xyz), beWant = beM[3].xyz + beX * (20.0 * beS);
-      bool beNext = false;
+      vec3 beX = normalize(beM[0].xyz), beY = normalize(beM[1].xyz), beWant = beM[3].xyz + beX * (20.0 * beS), beUp = beM[3].xyz + beY * 5.0;
+      bool beNext = false, beAbove = false;
       for (int i = 0; i < ${JOIN_MAX}; i++) {
         if (i >= beJoinCount) break;
         vec3 o = texelFetch(beJoin, ivec2(i, 0), 0).xyz;
         vec3 x = texelFetch(beJoin, ivec2(i, 1), 0).xyz, y = texelFetch(beJoin, ivec2(i, 2), 0).xyz;
-        if (distance(o, beWant) < 0.25 && abs(dot(x, beX)) > 0.99 && dot(y, beY) > 0.99) beNext = true;
+        bool par = abs(dot(x, beX)) > 0.99 && dot(y, beY) > 0.99;
+        if (par && distance(o, beWant) < 0.25) beNext = true;
+        if (par && distance(o, beUp) < 0.25) beAbove = true;
       }
-      if (beNext) {
-        if (bePost) transformed = vec3(0.0);
-        else transformed.x = 10.0 * beS;
+      if ((bePost && beNext) || (beBanner && beAbove)) transformed = vec3(0.0);
+      else {
+        if (beBanner && beNext) transformed.x = 10.0 * beS;
+        if (bePost && beAbove && transformed.y > 4.5) transformed.y = 5.0;
       }
     }
   `;

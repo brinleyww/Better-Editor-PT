@@ -999,6 +999,14 @@ apply('112.bundle.js', [
     '            self.TM.select?.open(h, w, () => (0, i.gn)(this, bi, "f")?.camera),\n            (self.__beCupView = (v) => (0, i.gn)(this, bi, "f")?.beView(v)),',
   ],
   ['select tool: closes with the editor', '(self.TM.tools.close(), (0, i.gn)(this, bi, "f").dispose()', '(self.TM.tools.close(), self.TM.select?.close(), (0, i.gn)(this, bi, "f").dispose()'],
+  // Expandable checkpoints: a piece placed against another (beside it or on top) takes that one's number, so they count
+  // as one checkpoint (tm_runtime.js joinOrder), and joined pieces with one number get one number label between them.
+  [
+    'joined checkpoint number',
+    'e.isCheckpoint && (a = (0, i.gn)(this, ve, "f").checkpointOrder);',
+    'e.isCheckpoint &&\n                    (a =\n                      self.TM.joinOrder?.((0, i.gn)(this, jt, "f").getCheckpoints(), { id: e.id, x: t.x, y: t.y, z: t.z, rotation: (0, i.gn)(this, ln, "f"), rotationAxis: (0, i.gn)(this, cn, "f") }) ??\n                      (0, i.gn)(this, ve, "f").checkpointOrder);',
+  ],
+  ['joined checkpoint label', 'for (const n of e) {\n              const e = P.hT(n.rotation, n.rotationAxis),', 'for (const n of self.TM.joinLabels?.(e) ?? e) {\n              const e = P.hT(n.rotation, n.rotationAxis),'],
 ]);
 
 // The worker keeps its own copy of the part table and track reader, under different minified names.

@@ -217,6 +217,70 @@
     api().take(d) || say('This block is not in the menu');
   }
 
+  // ---- Expandable checkpoints: taller and shorter ----------------------------------------------------------------
+  // An expandable checkpoint (tm_runtime.js joinInfo) gets taller by an extension on top of each column of the joined
+  // checkpoint it is part of, and shorter by taking the top row of extensions off again. One undo step each.
+  const joinOf = (p) => (p ? (self.TM.joinInfo?.(idOf(p)) ?? null) : null);
+  const partNamed = (n) => self.TM.data.parts.find((q) => q.n == n)?.i ?? null;
+  // The joined checkpoint the selection is part of, in columns along its up: [{ h, list: pieces bottom first }].
+  function joinColumns() {
+    const all = placed()
+        .filter((p) => joinOf(p))
+        .map((p) => ({ ...desc(p), ref: p })),
+      start = all.find((q) => q.ref === sel);
+    if (!start) return null;
+    const M = self.TM.rotM(sel.rotationAxis, sel.rotation),
+      u = [M[1], M[4], M[7]].map(Math.round),
+      cols = new Map();
+    for (const q of self.TM.joinGroup(all, start, !1)) {
+      const h = q.x * u[0] + q.y * u[1] + q.z * u[2],
+        key = [q.x - h * u[0], q.y - h * u[1], q.z - h * u[2]].join('|');
+      cols.has(key) || cols.set(key, []);
+      cols.get(key).push({ ...q, h });
+    }
+    return { u, cols: [...cols.values()].map((l) => l.sort((a, b) => a.h - b.h)) };
+  }
+  function taller() {
+    const J = joinColumns();
+    if (!J) return;
+    const top = Math.max(...J.cols.flat().map((q) => q.h)),
+      sc = E().scene(),
+      added = [];
+    for (const col of J.cols) {
+      const t = col[col.length - 1],
+        info = self.TM.joinInfo(t.id),
+        id = partNamed(info.fam + 'CheckpointJoin' + (info.road ? 'Road' : '') + 'Up');
+      if (null == id || self.__beCupLock?.refuse(id)) continue;
+      // Every column up to one above the top of the highest, so the checkpoint stays square.
+      for (let h = t.h + 1; h <= top + 1; h++) {
+        const k = h - t.h,
+          n = { id, x: t.x + J.u[0] * k, y: t.y + J.u[1] * k, z: t.z + J.u[2] * k, rotation: t.rotation, rotationAxis: t.rotationAxis, color: 0, checkpointOrder: sel.checkpointOrder, startOrder: null };
+        sc.setPart(n.x, n.y, n.z, n.id, n.rotation, n.rotationAxis, n.color, n.checkpointOrder, n.startOrder);
+        added.push(n);
+      }
+    }
+    if (!added.length) return say('No extension for this block');
+    api().sound();
+    E().commit([], added);
+    redraw();
+  }
+  function shorter() {
+    const J = joinColumns();
+    if (!J) return;
+    // The top row's extensions, where a column has a piece under them.
+    const top = Math.max(...J.cols.flat().map((q) => q.h)),
+      off = J.cols.filter((c) => c.length > 1 && c[c.length - 1].h == top && joinOf(c[c.length - 1].ref).up).map((c) => c[c.length - 1]);
+    if (!off.length) return say('It is as short as it goes');
+    // A selected piece that goes hands the selection to the one under it.
+    const mine = J.cols.find((c) => c.some((q) => q.ref === sel)),
+      keep = off.some((q) => q.ref === sel) ? mine[mine.length - 2] : null,
+      removed = off.map((q) => removeExact(q.ref)).filter(Boolean);
+    if (!removed.length) return;
+    api().sound();
+    E().commit(removed, []);
+    keep ? select(keep.ref) : redraw();
+  }
+
   // ---- Selection and its panel -----------------------------------------------------------------------------------
 
   function select(p) {
@@ -246,6 +310,8 @@
 .be-sel .button.be-del { background-color: #8a2c2c; }
 .be-sel .button.be-del:hover { background-color: #b23a3a; }
 .be-sel .be-sel-gap { width: 10px; }
+.be-sel .be-sel-join { display: flex; align-items: center; gap: 6px; }
+.be-sel .be-sel-join[hidden] { display: none; }
 .be-sel .be-sel-colors { display: flex; gap: 4px; }
 .be-sel .be-sel-colors > .button { padding: 2px 4px; }
 .be-sel .be-sel-colors > .button > img { width: 34px; height: 34px; }
@@ -283,10 +349,15 @@
     button(row, img('arrow_right'), 'Move right (Shift + Right)', () => move('right'));
     button(row, img('arrow_up') + 'Up', 'Move up (Shift + Page Up)', () => move('up'));
     button(row, img('arrow_down') + 'Down', 'Move down (Shift + Page Down)', () => move('down'));
+    // Expandable checkpoints only.
+    const join = row.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-join' }));
+    join.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-gap' }));
+    button(join, img('arrow_up') + 'Taller', 'Make the checkpoint one layer taller (Shift + T)', taller);
+    button(join, img('arrow_down') + 'Shorter', 'Make the checkpoint one layer shorter (Shift + G)', shorter);
     row.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-gap' }));
     button(row, img('delete') + 'Delete', 'Delete it (Delete)', remove, 'be-del');
     api().root().appendChild(box);
-    return { box, name: box.querySelector('b'), info: box.querySelector('.be-sel-head > span'), colors: box.children[2], msg: box.children[3], colorsOf: null };
+    return { box, name: box.querySelector('b'), info: box.querySelector('.be-sel-head > span'), colors: box.children[2], msg: box.children[3], join, colorsOf: null };
   }
   function say(t) {
     if (!ui) return;
@@ -303,6 +374,7 @@
       n = cands.length,
       i = cands.indexOf(sel);
     ui.name.textContent = api().label(id) ?? 'Block ' + id;
+    ui.join.hidden = !joinOf(sel);
     ui.info.textContent = n > 1 && i >= 0 ? i + 1 + ' of ' + n + ' here, click again for the next' : '';
     // Colour choices, as in the block menu: Default (the environment's) and each colour the block has.
     const key = id + '|' + sel.color;
@@ -331,7 +403,8 @@
     if ('INPUT' == tag || 'TEXTAREA' == tag) return;
     const a = api();
     let act = null;
-    if ('Escape' == e.code) act = () => select(null);
+    if (e.shiftKey && ('KeyT' == e.code || 'KeyG' == e.code) && joinOf(sel)) act = 'KeyT' == e.code ? taller : shorter;
+    else if ('Escape' == e.code) act = () => select(null);
     else if ('Backspace' == e.code || a.key(e, 'EditorDelete')) act = remove;
     else if (a.key(e, 'EditorRotatePart')) act = turn;
     else if (a.key(e, 'EditorPick')) act = take;

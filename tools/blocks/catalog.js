@@ -338,26 +338,45 @@ function finishBox(h) {
   tiles.box('FinishBox', [-10, 5, -1], [10, h, 1]);
   return { mesh: m, extra: { detector: { type: 1, center: [0, h / 2, 0], size: [20, h, 2] }, tileMesh: tiles, u: null } };
 }
-// An expandable checkpoint: the stock platform checkpoint, exactly (its platform on this surface, its floor marking, the
-// stock posts and banner), one block wide. Pieces placed side by side join into one wide checkpoint, like the stock wide
-// one: tm_water.js hides a post with another piece right beside it and runs the banner on to the block edge to meet the
-// next one. The arch is drawn with its own materials (CpJoinPost, CpJoinBanner: the stock colours) so it can be told
-// apart, and the banner is 2% thinner than the posts (0.104 against 0.106 either side of the gate), which is how the
-// shader tells a banner corner from a post corner where they meet. The arch never collides (build.js NO_PHYSICS): a
-// hidden post would stop a car in the middle of the gate. Its trigger is a whole block wide, so the triggers of joined
-// pieces meet, and pieces with the same checkpoint number count as one gate.
-function joinCheckpoint(st) {
-  const m = stockGate(st, 'Checkpoint', 'Plat', { arch: false });
-  for (const t of STOCK.Plane.Checkpoint.arch) {
+// An expandable checkpoint: the stock platform, road or open road checkpoint, exactly (its floor on this surface, its
+// marking, the stock posts and banner), one block wide. Pieces placed side by side join into one wide checkpoint, like
+// the stock wide one: tm_water.js hides a post with another piece right beside it and runs the banner on to the block
+// edge to meet the next one. An extension (posts and banner, no floor) stacks on top of one to make it taller: the
+// banner under it goes and the posts run up into its posts. The arch is drawn with its own materials (CpJoinPost,
+// CpJoinBanner: the stock colours) so it can be told apart, and the banner is 2% thinner than the posts (0.104 against
+// 0.106 either side of the gate), which is how the shader tells a banner corner from a post corner where they meet.
+// The arch never collides (build.js NO_PHYSICS): a hidden post would stop a car in the middle of the gate. Every
+// piece's trigger is a whole block wide and one layer high, so the triggers of joined pieces meet, and pieces with the
+// same checkpoint number count as one gate (the editor gives a piece placed against another that one's number).
+// key: Plat, Road or Open; up: the extension of that width (Road and Open share their posts).
+function joinArch(m, key, up) {
+  const arch = STOCK[key == 'Plat' ? 'Plane' : 'Road'].Checkpoint.arch,
+    outer = (low) => Math.max(...arch.filter((t) => t[0] == 'RoadBarrier').flatMap((t) => [0, 1, 2].filter((k) => t[2 + 3 * k] < 1 == low).map((k) => Math.abs(t[1 + 3 * k])))),
+    lean = outer(true) - outer(false); // the stock posts lean in: their feet stand this much further out than their tops
+  for (const t of arch) {
     const post = t[0] == 'RoadBarrier',
       v = [0, 1, 2].map((k) => [t[1 + 3 * k], t[2 + 3 * k], t[3 + 3 * k] * (post ? 1 : 0.98)]);
+    // Post feet: on the layer's floor for an extension, straight under the tops so they carry on from the posts below
+    // (which reach the layer's top there); on the deck for the open road (the stock road's start inside its barrier).
+    for (const p of v) if (p[1] < 1) up ? ((p[1] = 0), (p[0] -= Math.sign(p[0]) * lean)) : key == 'Open' && (p[1] = DECK);
     m.tri(post ? 'CpJoinPost' : 'CpJoinBanner', v[0], v[1], v[2]);
   }
-  return { mesh: m, extra: { detector: { type: 0, center: [0, 2.5, 0], size: [20, 5, 1] } } };
+  return m;
 }
-function putJoinCheckpoint(put, tab, st) {
-  const { mesh, extra } = joinCheckpoint(st);
-  put('CheckpointJoin', 'Expandable checkpoint', tab, 'Expandable checkpoint', mesh, extra);
+const JOIN_TRIGGER = { detector: { type: 0, center: [0, 2.5, 0], size: [20, 5, 1] } };
+function joinCheckpoint(st, key = 'Plat') {
+  return { mesh: joinArch(stockGate(st, 'Checkpoint', key, { arch: false }), key, false), extra: JOIN_TRIGGER };
+}
+// keys: the widths this tab has (Plat, Road, Open). Names: CheckpointJoin (platform, the first), CheckpointJoinRoad,
+// CheckpointJoinOpen, and the extensions CheckpointJoinUp (platform width) and CheckpointJoinRoadUp (road width).
+function putJoinCheckpoint(put, tab, st, keys = ['Plat']) {
+  const L = { Plat: 'platform', Road: 'road', Open: 'open road' };
+  for (const key of keys) {
+    const { mesh, extra } = joinCheckpoint(st, key);
+    put('CheckpointJoin' + (key == 'Plat' ? '' : key), 'Expandable checkpoint, ' + L[key], tab, 'Expandable checkpoint', mesh, extra);
+  }
+  for (const [w, label, has] of [['', 'platform', keys.includes('Plat')], ['Road', 'road', keys.includes('Road') || keys.includes('Open')]])
+    if (has) put('CheckpointJoin' + w + 'Up', 'Expandable checkpoint extension, ' + label + ' width', tab, 'Expandable checkpoint', joinArch(new Mesh(), w ? 'Road' : 'Plat', true), JOIN_TRIGGER);
 }
 // put(name, label, tab, sub, mesh, extra) for each finish box: a full block (20 high) and a half one (10 high).
 function putFinishBoxes(put, tab) {
@@ -1170,7 +1189,7 @@ function buildSurface(surface) {
     // menu (finish boxes replace them); old tracks still load and finish with them.
     for (const W of widths.filter((W) => W.key != 'Narrow'))
       for (let n = 1; n <= 4; n++) put('FinishHoop' + W.key + n, 'Finish hoop, ' + n + ' block' + (n > 1 ? 's' : '') + ' wide, ' + W.fam, T, 'Finish hoop', hoopGate(st, W.gate, n), { ...detector('Finish', W.det), hidden: true });
-    putJoinCheckpoint(put, T, st);
+    putJoinCheckpoint(put, T, st, ['Plat', 'Road', 'Open'].filter((k) => widths.some((W) => W.gate == k)));
     putFinishBoxes(put, T);
   }
 

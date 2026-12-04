@@ -213,7 +213,7 @@ function buildShared() {
         { R, yc } = hoopRing(m, n, false);
       put('FinishHoopAir' + n, 'Finish hoop in the air, ' + w, T, 'Finish hoop in the air', m, { detector: { type: 1, center: [0, yc, 0], size: [R * 1.4, R * 1.4, 2] }, hidden: true });
     }
-    putJoinCheckpoint(put, T, ST);
+    putJoinCheckpoint(put, T, ST, ['Plat', 'Road', 'Open']);
     putFinishBoxes(put, T);
   }
 

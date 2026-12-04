@@ -214,7 +214,7 @@
           if (n) {
             (this.dispose(), (0, i.GG)(this, E, e, "f"));
             const t = new w.V9B({ color: 16777215 });
-            for (const n of e) {
+            for (const n of self.TM.joinLabels?.(e) ?? e) {
               const e = P.hT(n.rotation, n.rotationAxis),
                 s = new w.Pq0(...n.detector.center).add(new w.Pq0(0, -1.3, 0)).applyQuaternion(e);
               s.add(new w.Pq0(n.x * W.A.partSize, n.y * W.A.partSize, n.z * W.A.partSize));
@@ -4346,7 +4346,10 @@
                               startOrder: n.startOrder,
                             }));
                   let a = null;
-                  e.isCheckpoint && (a = (0, i.gn)(this, ve, "f").checkpointOrder);
+                  e.isCheckpoint &&
+                    (a =
+                      self.TM.joinOrder?.((0, i.gn)(this, jt, "f").getCheckpoints(), { id: e.id, x: t.x, y: t.y, z: t.z, rotation: (0, i.gn)(this, ln, "f"), rotationAxis: (0, i.gn)(this, cn, "f") }) ??
+                      (0, i.gn)(this, ve, "f").checkpointOrder);
                   let r = null;
                   (e.isStart && (r = (0, i.gn)(this, jt, "f").getNextStartOrder()),
                     self.TM.ui.onPlaced(e.id),

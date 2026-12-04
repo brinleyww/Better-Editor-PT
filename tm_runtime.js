@@ -1350,6 +1350,61 @@ self.TM = (() => {
     if (q == null || !isHalf(rot)) return q;
     return detectorOf(q)?.type === 0 ? FAR_CHECKPOINT : null;
   };
+  // Expandable checkpoints (catalog.js joinCheckpoint): pieces that touch draw as one checkpoint (tm_water.js), so the
+  // editor gives them one number and one label. joinInfo: null, or what kind of piece the part is (road: road width,
+  // up: an extension).
+  const JOIN_RE = /CheckpointJoin(Road|Open)?(Up)?$/;
+  function joinInfo(id) {
+    const p = byId.get(id),
+      m = p && JOIN_RE.exec(p.n);
+    return m ? { fam: p.n.slice(0, m.index), road: !!m[1], up: !!m[2] } : null;
+  }
+  // Two placed pieces ({ id or type, x, y, z, rotation, rotationAxis }, tile units) touch: one block (4 tiles) apart along
+  // the banner, or one layer apart along their up, with the same up and the banners in line (back to front counts).
+  function joinTouch(a, b) {
+    const A = rotM(a.rotationAxis, a.rotation),
+      B = rotM(b.rotationAxis, b.rotation),
+      dot = (i, j) => A[i] * B[j] + A[i + 3] * B[j + 3] + A[i + 6] * B[j + 6];
+    if (Math.abs(dot(0, 0)) < 0.99 || dot(1, 1) < 0.99) return false;
+    const d = [b.x - a.x, b.y - a.y, b.z - a.z],
+      along = (c, k) => Math.hypot(d[0] - A[c] * k, d[1] - A[c + 3] * k, d[2] - A[c + 6] * k) < 0.01;
+    return along(0, 4) || along(0, -4) || along(1, 1) || along(1, -1);
+  }
+  const joinId = (p) => p.id ?? p.type;
+  // Every piece joined to start through touching ones (same number only when sameOrder), start included.
+  function joinGroup(list, start, sameOrder) {
+    const out = [start],
+      left = list.filter((q) => q !== start && joinInfo(joinId(q)) && (!sameOrder || q.checkpointOrder == start.checkpointOrder));
+    for (let i = 0; i < out.length; i++)
+      for (let j = left.length - 1; j >= 0; j--) if (joinTouch(out[i], left[j])) out.push(left.splice(j, 1)[0]);
+    return out;
+  }
+  // The number a piece placed here takes: the lowest of the pieces it touches, or null (not a piece, or alone).
+  function joinOrder(list, part) {
+    if (!joinInfo(part.id)) return null;
+    let best = null;
+    for (const q of list) if (q.checkpointOrder != null && joinInfo(joinId(q)) && joinTouch(part, q) && (best == null || q.checkpointOrder < best)) best = q.checkpointOrder;
+    return best;
+  }
+  // The editor's checkpoint number labels (112.bundle.js, getCheckpoints() entries): one for each joined checkpoint, in
+  // the middle of its bottom row, instead of one on every piece.
+  function joinLabels(cps) {
+    const out = [],
+      done = new Set();
+    for (const c of cps) {
+      if (done.has(c)) continue;
+      if (!joinInfo(c.type)) {
+        out.push(c);
+        continue;
+      }
+      const g = joinGroup(cps, c, true),
+        y = Math.min(...g.map((q) => q.y)),
+        low = g.filter((q) => q.y == y);
+      for (const q of g) done.add(q);
+      out.push({ ...c, x: low.reduce((t, q) => t + q.x, 0) / low.length, y, z: low.reduce((t, q) => t + q.z, 0) / low.length });
+    }
+    return out;
+  }
   // The fine grid: a part the physics engine never sees (one of ours that is not a gate: its triangles join the mountain)
   // may sit on half steps. Stock parts and gates go to the engine as whole numbers.
   const fineOk = (id) => isTM(id) && byId.has(id) && physicsId(id) == null;
@@ -4131,6 +4186,11 @@ self.TM = (() => {
     FAR_CHECKPOINT,
     zoneHas,
     fineOk,
+    joinInfo,
+    joinTouch,
+    joinGroup,
+    joinOrder,
+    joinLabels,
     cellsOf,
     halfSteps,
     tileCells,
