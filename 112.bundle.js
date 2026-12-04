@@ -2247,12 +2247,14 @@
         }),
         (oi = function () {
           let t;
-          const beF =
-            !!self.__beGridFine &&
-            !(0, i.gn)(this, Mn, "f") &&
-            !(0, i.gn)(this, An, "f") &&
-            null == (0, i.gn)(this, Wn, "f") &&
-            self.TM.fineOk((0, i.gn)(this, Gn, "f")[(0, i.gn)(this, xn, "f")]?.id);
+          const beW = (0, i.gn)(this, Wn, "f"),
+            beF =
+              !!self.__beGridFine &&
+              ((0, i.gn)(this, Mn, "f") || (0, i.gn)(this, An, "f")
+                ? !self.__beAreaPicking
+                : null != beW
+                  ? (beW.__beFine ??= beW.parts.every((p) => self.TM.fineOk(p.id)))
+                  : self.TM.fineOk((0, i.gn)(this, Gn, "f")[(0, i.gn)(this, xn, "f")]?.id));
           if ((0, i.gn)(this, ie, "f").touchEnabled)
             t = new w.Pq0(
               (0, i.gn)(this, De, "f").target.x / W.A.partSize,

@@ -1355,15 +1355,16 @@ self.TM = (() => {
   // The whole tile cells a coordinate's tile covers: its own, or the two a half step straddles.
   const cellsOf = (v) => (Number.isInteger(v) ? [v] : [Math.floor(v), Math.floor(v) + 1]);
   // The editor's part grid ("x|y|z" keys of whole cells): the cells a tile at (x, y, z) covers, as triples or keys, and
-  // whether any of them is inside a box of whole cells.
+  // whether the tile overlaps a box of tiles (both ends included; the cut and copy corners may be half steps on the fine
+  // grid). For a box of whole cells that is the same as any of its cells being inside.
   function tileCells(x, y, z) {
     const out = [];
     for (const a of cellsOf(x)) for (const b of cellsOf(y)) for (const c of cellsOf(z)) out.push([a, b, c]);
     return out;
   }
   const tileKeys = (x, y, z) => tileCells(x, y, z).map(([a, b, c]) => a + '|' + b + '|' + c);
-  const tileInBox = (x, y, z, x0, y0, z0, x1, y1, z1) =>
-    cellsOf(x).some((a) => a >= x0 && a <= x1) && cellsOf(y).some((b) => b >= y0 && b <= y1) && cellsOf(z).some((c) => c >= z0 && c <= z1);
+  const spans = (v, lo, hi) => v < hi + 1 && v + 1 > lo;
+  const tileInBox = (x, y, z, x0, y0, z0, x1, y1, z1) => spans(x, x0, x1) && spans(y, y0, y1) && spans(z, z0, z1);
   function halfSteps(track) {
     let half = false;
     track.forEachPart((x, y, z) => {

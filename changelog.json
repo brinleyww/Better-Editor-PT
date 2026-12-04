@@ -1,5 +1,14 @@
 [
     {
+        "id": 36,
+        "version": "35.22",
+        "changes": [
+            "Copy and cut work on the smallest grid: the corners of the box move in half steps",
+            "Pasting moves in half steps too, up and down as well, when everything copied can sit on the smallest grid",
+            "A paste with a stock block or a gate in it still moves in whole steps"
+        ]
+    },
+    {
         "id": 35,
         "version": "35.21",
         "changes": [
