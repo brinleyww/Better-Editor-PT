@@ -103,6 +103,32 @@ self.TM.water = (() => {
   const intact = (o) => o.geometry?.attributes?.position != null && (!o.isInstancedMesh || o.instanceMatrix != null);
   const seamKey = (o) => o.id + ':' + o.geometry.id + ':' + (o.isInstancedMesh ? o.count + ':' + o.instanceMatrix.version : 1) + ':' + o.matrixWorld.elements.join(',');
 
+  // The meshes a scene's boxes are built from: every one drawn with the material that is still shown in that scene, drawn
+  // this render or not. Only the last render's drawn meshes was not enough: when the same scene is rendered more than
+  // once a frame (Not So Weekly Shorts' Prism, a reflection), a render that sees only some of them left the rest out
+  // of the next one, and a mesh the camera culls dropped out too. Expandable checkpoints came apart (every post and
+  // banner back), water seams and finish box frames came back. A new value of renderer.info.render.frame (it counts
+  // render() calls) means the last render is done: the list is checked then and the boxes rebuilt if it changed.
+  const shown = (o, scene) => {
+    for (let p = o; p; p = p.parent) {
+      if (!p.visible) return false;
+      if (p === scene) return true;
+    }
+    return false;
+  };
+  function track(s, renderer, scene, object, build) {
+    const f = renderer.info.render.frame;
+    if (s.frame != f) {
+      s.frame = f;
+      const key = (s.drawn = s.drawn.filter((o) => intact(o) && shown(o, scene))).map(seamKey).join('|');
+      if (key != s.key) {
+        s.key = key;
+        build(s);
+      }
+    }
+    if (!s.drawn.includes(object)) s.drawn.push(object);
+  }
+
   // World boxes of everything drawn, three texels each: (minX, minZ, maxX, maxZ), (bottom, surface, sideStates, block)
   // and the block's origin and how it is turned (turnKey). block numbers each placed block: the mesh's first number
   // (beBase, set before each draw) plus its instance. Origin and turn alone could not tell two blocks on one spot apart
@@ -352,17 +378,7 @@ self.TM.water = (() => {
   function seams(renderer, scene, camera, geometry, object) {
     let s = seamScenes.get(scene);
     if (!s) seamScenes.set(scene, (s = { frame: -1, drawn: [], key: '', tex: null, n: 0 }));
-    const f = renderer.info.render.frame;
-    if (s.frame != f) {
-      s.frame = f;
-      const key = (s.drawn = s.drawn.filter(intact)).map(seamKey).join('|');
-      if (key != s.key) {
-        s.key = key;
-        buildSeams(s);
-      }
-      s.drawn = [];
-    }
-    if (!s.drawn.includes(object)) s.drawn.push(object);
+    track(s, renderer, scene, object, buildSeams);
     seamTex.value = s.tex;
     seamCount.value = s.n;
     seamBase.value = s.bases?.get(object) ?? -1;
@@ -1020,17 +1036,7 @@ self.TM.water = (() => {
   function finishSeams(renderer, scene, camera, geometry, object) {
     let s = finScenes.get(scene);
     if (!s) finScenes.set(scene, (s = { frame: -1, drawn: [], key: '', tex: null, n: 0 }));
-    const f = renderer.info.render.frame;
-    if (s.frame != f) {
-      s.frame = f;
-      const key = (s.drawn = s.drawn.filter(intact)).map(seamKey).join('|');
-      if (key != s.key) {
-        s.key = key;
-        buildFinish(s);
-      }
-      s.drawn = [];
-    }
-    if (!s.drawn.includes(object)) s.drawn.push(object);
+    track(s, renderer, scene, object, buildFinish);
     finTex.value = s.tex;
     finCount.value = s.n;
     if (s.mesh && s.n) {
@@ -1276,17 +1282,7 @@ self.TM.water = (() => {
   function joinSeams(renderer, scene, camera, geometry, object) {
     let s = joinScenes.get(scene);
     if (!s) joinScenes.set(scene, (s = { frame: -1, drawn: [], key: '', tex: null, n: 0 }));
-    const f = renderer.info.render.frame;
-    if (s.frame != f) {
-      s.frame = f;
-      const key = (s.drawn = s.drawn.filter(intact)).map(seamKey).join('|');
-      if (key != s.key) {
-        s.key = key;
-        buildJoin(s);
-      }
-      s.drawn = [];
-    }
-    if (!s.drawn.includes(object)) s.drawn.push(object);
+    track(s, renderer, scene, object, buildJoin);
     joinTex.value = s.tex;
     joinCount.value = s.n;
     if (joinDepth && object.customDepthMaterial !== joinDepth) object.customDepthMaterial = joinDepth;
