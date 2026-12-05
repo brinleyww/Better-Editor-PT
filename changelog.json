@@ -1,5 +1,13 @@
 [
     {
+        "id": 43,
+        "version": "35.29",
+        "changes": [
+            "Lamp posts, house and tower windows and the lighthouse light up at night and light the ground and blocks around them",
+            "They start coming on as the sun direction nears night (from about 17:30)"
+        ]
+    },
+    {
         "id": 42,
         "version": "35.28",
         "changes": [

@@ -2901,6 +2901,7 @@
             ((0, i.gn)(this, b, "m", z).call(this), (0, i.gn)(this, b, "m", G).call(this));
             // Night tracks (track settings): moonlight and night fog, the dark sky is the sky dome's.
             const night = !0 === e.night;
+            self.NightLights?.frame((0, i.gn)(this, M, "f"), e);
             if (night || this.nightLit) {
               this.nightLit = night;
               const hemi = this.nightHemi;
@@ -26700,8 +26701,10 @@
               v.set(this, null),
               (0, s.GG)(this, f, e, "f"),
               (0, s.GG)(this, g, new o.G_z({ depthWrite: !1 }), "f"),
+              self.NightLights?.patch((0, s.gn)(this, g, "f")),
               e.addMaterial((0, s.gn)(this, g, "f")),
               (0, s.GG)(this, m, new o.G_z(), "f"),
+              self.NightLights?.patch((0, s.gn)(this, m, "f")),
               e.addMaterial((0, s.gn)(this, m, "f")));
             ((0, s.GG)(
               this,
@@ -27496,6 +27499,7 @@
                   (l.castShadow = i),
                   (l.receiveShadow = !0));
                 for (let e = 0; e < o.length; ++e) l.setMatrixAt(e, o[e].matrix);
+                self.NightLights?.mesh(l);
                 // Penalty grass tufts (TM.tufts): their own meshes, children of this one.
                 if (n.userData.tufts)
                   self.TM.tufts.beside({ InstancedMesh: b.ZLX, Matrix4: b.kn4 }, (0, v.gn)(this, r, "f").scene, l, n.userData.tufts.geometry, n.userData.tufts.material);
@@ -59777,7 +59781,7 @@
             n = new M.LoY();
           (n.setAttribute("position", new M.THS(e, 3)), n.setAttribute("color", new M.THS(t, 3)), n.computeVertexNormals());
           // Water gets its own see-through material (tm_water.js); merging keeps the vertex order, so the ranges still hold.
-          const q = nu.ec(n);
+          const q = self.NightLights ? self.NightLights.geometry(nu.ec(n), e, t, rgb) : nu.ec(n);
           if (g) for (const [s, c, k] of g) q.addGroup(s, c, k);
           const i = new M.eaF(q, g ? [this.material, self.TM.water.material(M)] : this.material);
           if (null != this.tuftMaterial)
@@ -59814,6 +59818,7 @@
             ));
           var r;
           const a = new M.G_z({ vertexColors: !0 });
+          self.NightLights?.patch(a);
           e.addMaterial(a);
           const tuftMaterial = self.TM.tufts ? self.TM.tufts.material(new M.G_z({ vertexColors: !0 })) : null;
           null != tuftMaterial && e.addMaterial(tuftMaterial);

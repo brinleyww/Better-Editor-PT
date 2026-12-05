@@ -188,6 +188,7 @@ This section is for anyone running a modified PolyTrack (a fork, a site or a pri
 | `tm_menu.js` | The block browser in the editor. Optional if you build your own menu. |
 | `tm_water.js` | Page only: the see-through materials for water and finish boxes (touching blocks drawn as one), splashes and spray, and the per-car hooks (`TM.water.track` / `update` / `dispose`). |
 | `tm_vehicles.js` | Page only, after `tm_water.js`: the Snow, Rally and Desert car looks and the wet, icy and muddy tyres. It rides on `tm_water.js`'s car hooks and works the vehicle and tyres out from the car's state (with the runtime's own `TYRES`), so nothing comes back from the worker. |
+| `tm_lights.js` | Page only: night lights (`NightLights`). The lit faces of scenery (the `SceneWindow` paint on lamp posts, windows and the lighthouse's lamp room) glow as the track's sun direction nears night (from about 17:30, full from 19:00) and light the blocks and the ground round them: the block and ground materials get a loop over the 12 lamps nearest the camera, with no three.js lights. |
 
 The page loads them before the game bundles:
 

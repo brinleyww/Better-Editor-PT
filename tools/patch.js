@@ -34,6 +34,8 @@ apply('index.html', [
   // Not So Weekly Shorts' Lock cursor key: first after the prefs, so it sees keys and clicks before the editor.
   ['NSWS cursor lock', '<script defer="defer" src="nsws_prefs.js"></script>', '<script defer="defer" src="nsws_prefs.js"></script><script defer="defer" src="nsws_cursor_lock.js"></script>'],
   ['Select tool', '<script defer="defer" src="tm_tools.js"></script>', '<script defer="defer" src="tm_tools.js"></script><script defer="defer" src="tm_select.js"></script>'],
+  // Night lights (tm_lights.js): lamp posts and lit windows glow and light the blocks after dark.
+  ["night lights", "<script defer=\"defer\" src=\"main.bundle.js\"></script>", "<script defer=\"defer\" src=\"tm_lights.js\"></script><script defer=\"defer\" src=\"main.bundle.js\"></script>"],
 ]);
 
 apply('main.bundle.js', [
@@ -471,6 +473,16 @@ apply('main.bundle.js', [
   ["test from checkpoint v2: // A car held by Get ready (tm_tools.js) sends the same fram", "                (0, l.gn)(this, te, \"f\").hasStarted &&\n                null == n.finishFrames &&\n                (0, l.gn)(this, re, \"f\").recordFrame(n.frames, (0, l.gn)(this, te, \"f\").controls),\n              (0, l.gn)(this, te, \"f\").nextCheckpointIndex > n.nextCheckpointIndex)", "                (0, l.gn)(this, te, \"f\").hasStarted &&\n                null == n.finishFrames &&\n                // A car held by Get ready (tm_tools.js) sends the same frame again: recorded once.\n                (0, l.gn)(this, te, \"f\").frames > n.frames &&\n                (0, l.gn)(this, re, \"f\").recordFrame(n.frames, (0, l.gn)(this, te, \"f\").controls),\n              (0, l.gn)(this, te, \"f\").nextCheckpointIndex > n.nextCheckpointIndex)"],
   ["test from checkpoint v2: null != sp && (i.position.set(...sp.pos), i.quaternion.set(.", "          // A Test from a checkpoint (tm_tools.js): this car, and every restart, starts there.\n          const sp = null == (0, R.gn)(this, Wa, \"f\") ? self.TM.tools?.spawn?.() : null;\n          null != sp && (i.position.set(...sp.pos), i.quaternion.set(...sp.quat), (i.beSpawn = sp));\n          const r = (0, R.GG)(this, Ya, ((t = (0, R.gn)(this, Ya, \"f\")), ++t), \"f\");\n          let a;", "          // A Test from a checkpoint (tm_tools.js): this car, and every restart, starts there.\n          const sp = null == (0, R.gn)(this, Wa, \"f\") ? self.TM.tools?.spawn?.() : null;\n          null != sp && (i.position.set(...sp.pos), i.quaternion.set(...sp.quat), (i.beSpawn = sp), self.TM.tools.ready?.(sp.hold));\n          const r = (0, R.GG)(this, Ya, ((t = (0, R.gn)(this, Ya, \"f\")), ++t), \"f\");\n          let a;"],
   ["test from checkpoint v2: // A Test from a checkpoint starts at once: Get ready holds ", "            ) {\n              const e = (0, R.gn)(this, Da, \"f\").getControls();\n              ((e.up || e.down) &&\n                ((0, R.gn)(this, Fa, \"f\").hasStarted() || (0, R.gn)(this, Fa, \"f\").start()),\n                (0, R.gn)(this, Fa, \"f\").hasStarted() ||", "            ) {\n              const e = (0, R.gn)(this, Da, \"f\").getControls();\n              // A Test from a checkpoint starts at once: Get ready holds it (tm_tools.js).\n              ((e.up || e.down || (0, R.gn)(this, Fa, \"f\").__beSpawned) &&\n                ((0, R.gn)(this, Fa, \"f\").hasStarted() || (0, R.gn)(this, Fa, \"f\").start()),\n                (0, R.gn)(this, Fa, \"f\").hasStarted() ||"],
+  // Night lights (tm_lights.js): the SceneWindow faces of scenery (lamp posts, windows, the lighthouse's lamp room) glow
+  // as the track settings' time nears night, and light the blocks and the ground round them. The block and ground
+  // materials get the lamps' loop before the renderer wraps them; a part's mesh keeps where its lamps are, the track's
+  // meshes say where the parts stand, and each frame picks the lamps nearest the camera.
+  ["night lights: block material", "const a = new M.G_z({ vertexColors: !0 });\n          e.addMaterial(a);", "const a = new M.G_z({ vertexColors: !0 });\n          self.NightLights?.patch(a);\n          e.addMaterial(a);"],
+  ["night lights: ground material", "e.addMaterial((0, s.gn)(this, g, \"f\")),", "self.NightLights?.patch((0, s.gn)(this, g, \"f\")),\n              e.addMaterial((0, s.gn)(this, g, \"f\")),"],
+  ["night lights: mountain material", "e.addMaterial((0, s.gn)(this, m, \"f\")));", "self.NightLights?.patch((0, s.gn)(this, m, \"f\")),\n              e.addMaterial((0, s.gn)(this, m, \"f\")));"],
+  ["night lights: a part's lamps", "const q = nu.ec(n);", "const q = self.NightLights ? self.NightLights.geometry(nu.ec(n), e, t, rgb) : nu.ec(n);"],
+  ["night lights: placed parts", "l.setMatrixAt(e, o[e].matrix);", "l.setMatrixAt(e, o[e].matrix);\n                self.NightLights?.mesh(l);"],
+  ["night lights: each frame", "const night = !0 === e.night;", "const night = !0 === e.night;\n            self.NightLights?.frame((0, i.gn)(this, M, \"f\"), e);"],
 ]);
 
 apply('112.bundle.js', [
