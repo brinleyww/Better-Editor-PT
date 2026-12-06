@@ -1,5 +1,13 @@
 [
     {
+        "id": 46,
+        "version": "35.32",
+        "changes": [
+            "The effect chips and wheel jets keep their time left when you drop into a Not So Weekly Shorts practice savestate",
+            "Effect bars no longer run down while the car waits in Get ready"
+        ]
+    },
+    {
         "id": 45,
         "version": "35.31",
         "changes": [

@@ -162,6 +162,9 @@ self.TM.hud = (() => {
   function step(c, s) {
     const p = s.position;
     if (c.f < 0 || s.frames < c.f || !s.hasStarted) restart(c, s);
+    // The same race frame again: the car is held with its clock stopped (Not So Weekly Shorts' practice drop, the
+    // editor's Get ready), so nothing counts down.
+    else if (c.has && s.frames == c.f) return;
     c.f = s.frames;
     if (c.done) return;
     if (s.finishFrames != null) {
@@ -851,6 +854,18 @@ self.TM.hud = (() => {
     },
     get wheels() {
       return wheelsOn;
+    },
+    // A car's effects, vehicle and tyres as they are now, and putting them back: Not So Weekly Shorts' practice savestates
+    // take the clock back, which starts the HUD over (as for a restart), then load what it had at the savestate.
+    save(car) {
+      const c = cars.get(car);
+      if (!c) return null;
+      const { track, zones, water, cells, watch, seen, seenAt, seenIn, motion, ...own } = c;
+      return structuredClone(own);
+    },
+    load(car, saved) {
+      const c = cars.get(car);
+      if (c && saved && typeof saved == 'object') Object.assign(c, structuredClone(saved));
     },
     // What the HUD has for a car: its effects, vehicle and tyres (frames: the race frame it is at). The game reads it
     // every frame (noEngine), so the tyre lists are only made when a test reads them.
