@@ -1,5 +1,15 @@
 [
     {
+        "id": 45,
+        "version": "35.31",
+        "changes": [
+            "Floating checkpoints: just the yellow checkpoint banner on a thin frame, no posts and no road under it, so it can go anywhere in the air",
+            "An expandable floating checkpoint too: pieces side by side or stacked join into one big frame and count as one checkpoint",
+            "Taller and Shorter in the Select tool work on the expandable floating one",
+            "Both are next to the expandable checkpoints in every gates tab"
+        ]
+    },
+    {
         "id": 44,
         "version": "35.30",
         "changes": [

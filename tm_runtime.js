@@ -1352,12 +1352,12 @@ self.TM = (() => {
   };
   // Expandable checkpoints (catalog.js joinCheckpoint): pieces that touch draw as one checkpoint (tm_water.js), so the
   // editor gives them one number and one label. joinInfo: null, or what kind of piece the part is (road: road width,
-  // up: an extension).
-  const JOIN_RE = /CheckpointJoin(Road|Open)?(Up)?$/;
+  // up: an extension, air: a floating piece, which is its own extension).
+  const JOIN_RE = /CheckpointJoin(Road|Open|Air)?(Up)?$/;
   function joinInfo(id) {
     const p = byId.get(id),
       m = p && JOIN_RE.exec(p.n);
-    return m ? { fam: p.n.slice(0, m.index), road: !!m[1], up: !!m[2] } : null;
+    return m ? { fam: p.n.slice(0, m.index), road: !!m[1] && m[1] != 'Air', up: !!m[2], air: m[1] == 'Air' } : null;
   }
   // Two placed pieces ({ id or type, x, y, z, rotation, rotationAxis }, tile units) touch: one block (4 tiles) apart along
   // the banner, or one layer apart along their up, with the same up and the banners in line (back to front counts).

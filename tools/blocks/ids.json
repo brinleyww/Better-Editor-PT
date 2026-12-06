@@ -4165,5 +4165,19 @@
  "RoadKitCheckpointJoinRoad": 5570,
  "RoadKitCheckpointJoinOpen": 5571,
  "RoadKitCheckpointJoinUp": 5572,
- "RoadKitCheckpointJoinRoadUp": 5573
+ "RoadKitCheckpointJoinRoadUp": 5573,
+ "PlasticCheckpointAir": 5574,
+ "PlasticCheckpointJoinAir": 5575,
+ "WoodCheckpointAir": 5576,
+ "WoodCheckpointJoinAir": 5577,
+ "StadiumCheckpointAir": 5578,
+ "StadiumCheckpointJoinAir": 5579,
+ "IceCheckpointAir": 5580,
+ "IceCheckpointJoinAir": 5581,
+ "DirtCheckpointAir": 5582,
+ "DirtCheckpointJoinAir": 5583,
+ "GrassCheckpointAir": 5584,
+ "GrassCheckpointJoinAir": 5585,
+ "RoadKitCheckpointAir": 5586,
+ "RoadKitCheckpointJoinAir": 5587
 }

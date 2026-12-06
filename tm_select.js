@@ -219,7 +219,8 @@
 
   // ---- Expandable checkpoints: taller and shorter ----------------------------------------------------------------
   // An expandable checkpoint (tm_runtime.js joinInfo) gets taller by an extension on top of each column of the joined
-  // checkpoint it is part of, and shorter by taking the top row of extensions off again. One undo step each.
+  // checkpoint it is part of, and shorter by taking the top row of extensions off again. One undo step each. A floating
+  // piece is its own extension: another one goes on top, and the top row comes off down to one row.
   const joinOf = (p) => (p ? (self.TM.joinInfo?.(idOf(p)) ?? null) : null);
   const partNamed = (n) => self.TM.data.parts.find((q) => q.n == n)?.i ?? null;
   // The joined checkpoint the selection is part of, in columns along its up: [{ h, list: pieces bottom first }].
@@ -249,7 +250,7 @@
     for (const col of J.cols) {
       const t = col[col.length - 1],
         info = self.TM.joinInfo(t.id),
-        id = partNamed(info.fam + 'CheckpointJoin' + (info.road ? 'Road' : '') + 'Up');
+        id = info.air ? t.id : partNamed(info.fam + 'CheckpointJoin' + (info.road ? 'Road' : '') + 'Up');
       if (null == id || self.__beCupLock?.refuse(id)) continue;
       // Every column up to one above the top of the highest, so the checkpoint stays square.
       for (let h = t.h + 1; h <= top + 1; h++) {
@@ -269,7 +270,7 @@
     if (!J) return;
     // The top row's extensions, where a column has a piece under them.
     const top = Math.max(...J.cols.flat().map((q) => q.h)),
-      off = J.cols.filter((c) => c.length > 1 && c[c.length - 1].h == top && joinOf(c[c.length - 1].ref).up).map((c) => c[c.length - 1]);
+      off = J.cols.filter((c) => c.length > 1 && c[c.length - 1].h == top && (joinOf(c[c.length - 1].ref).up || joinOf(c[c.length - 1].ref).air)).map((c) => c[c.length - 1]);
     if (!off.length) return say('It is as short as it goes');
     // A selected piece that goes hands the selection to the one under it.
     const mine = J.cols.find((c) => c.some((q) => q.ref === sel)),

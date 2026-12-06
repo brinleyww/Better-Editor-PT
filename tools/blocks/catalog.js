@@ -369,6 +369,7 @@ function joinCheckpoint(st, key = 'Plat') {
 }
 // keys: the widths this tab has (Plat, Road, Open). Names: CheckpointJoin (platform, the first), CheckpointJoinRoad,
 // CheckpointJoinOpen, and the extensions CheckpointJoinUp (platform width) and CheckpointJoinRoadUp (road width).
+// Then the floating ones: CheckpointAir (fixed, two layers high) and CheckpointJoinAir (expandable).
 function putJoinCheckpoint(put, tab, st, keys = ['Plat']) {
   const L = { Plat: 'platform', Road: 'road', Open: 'open road' };
   for (const key of keys) {
@@ -377,6 +378,29 @@ function putJoinCheckpoint(put, tab, st, keys = ['Plat']) {
   }
   for (const [w, label, has] of [['', 'platform', keys.includes('Plat')], ['Road', 'road', keys.includes('Road') || keys.includes('Open')]])
     if (has) put('CheckpointJoin' + w + 'Up', 'Expandable checkpoint extension, ' + label + ' width', tab, 'Expandable checkpoint', joinArch(new Mesh(), w ? 'Road' : 'Plat', true), JOIN_TRIGGER);
+  const fixed = airCheckpoint(10, false),
+    piece = airCheckpoint(5, true);
+  put('CheckpointAir', 'Floating checkpoint', tab, 'Floating checkpoint', fixed.mesh, fixed.extra);
+  put('CheckpointJoinAir', 'Expandable floating checkpoint', tab, 'Floating checkpoint', piece.mesh, piece.extra);
+}
+// Floating checkpoints: the stock checkpoint's banner with a thin frame in the post colour round the trigger, no posts,
+// no floor and no collision, for a checkpoint in the air. One block wide.
+// join: the expandable piece, one layer high. Its frame sides are in the shader's post band and its banner and bottom
+// bar in the banner band (the bottom bar is the one below y = 1), so tm_water.js joins pieces side by side and stacked
+// into one frame: a side goes where a piece stands beside it, the banner where one is on top, the bottom bar where one
+// is under it. Its banner and side tops are at the stock heights, so it also joins the pieces that stand on a floor.
+// Not join: one fixed frame h high, out of both bands, never changed by the shader.
+const AIR_BAR = 0.45;
+function airCheckpoint(h, join) {
+  const m = new Mesh(),
+    top = h - 0.0851, // the stock post tops: 4.9149 in a layer
+    zp = join ? 0.1062 : 0.13,
+    zb = join ? 0.1062 * 0.98 : 0.127,
+    x = 10 - AIR_BAR;
+  for (const s of [-1, 1]) m.box('CpJoinPost', [s > 0 ? x : -10, 0, -zp], [s > 0 ? 10 : -x, top, zp]);
+  m.box('CpJoinPost', [-x, 0, -zb], [x, AIR_BAR, zb]);
+  m.box('CpJoinBanner', [-x, top - 0.7714, -zb], [x, top, zb]);
+  return { mesh: m, extra: { detector: { type: 0, center: [0, h / 2, 0], size: [20, h, 1] } } };
 }
 // put(name, label, tab, sub, mesh, extra) for each finish box: a full block (20 high) and a half one (10 high).
 function putFinishBoxes(put, tab) {

@@ -1,6 +1,7 @@
 // The expandable checkpoint shader (tm_water.js JOIN_VERTEX) tells posts and banner by their distance off the gate's
 // plane: every arch vertex must be in its band and nothing else of the piece in either (the shadow pass draws the whole
-// mesh with it). node tools/test/cp_bands.js
+// mesh with it). A floating piece's bottom bar is the one part in the banner band below y = 1.
+// node tools/test/cp_bands.js
 const fs = require('fs');
 const path = require('path');
 const site = path.join(__dirname, '..', '..');
@@ -20,7 +21,8 @@ for (const p of D.parts.filter((p) => /CheckpointJoin/.test(p.n))) {
       v = new Float32Array(bin, m[1], m[2]);
     for (let i = 0; i < v.length; i += 3) {
       const z = Math.abs(v[i + 2]),
-        ok = name == 'CpJoinPost' ? post(z) : name == 'CpJoinBanner' ? banner(z) : !post(z) && !banner(z);
+        low = /JoinAir$/.test(p.n) && v[i + 1] < 1 && banner(z), // a floating piece's bottom bar: post colour, banner band
+        ok = name == 'CpJoinPost' ? post(z) || low : name == 'CpJoinBanner' ? banner(z) && v[i + 1] > 1 : !post(z) && !banner(z);
       if (!ok) out.push(name + ' ' + [v[i], v[i + 1], v[i + 2]].map((x) => x.toFixed(4)).join(','));
     }
   }

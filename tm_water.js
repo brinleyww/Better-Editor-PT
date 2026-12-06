@@ -1293,8 +1293,9 @@ self.TM.water = (() => {
   // (in the same mesh for the shadow pass) has none there. Every banner vertex is at a banner end (stock: the inner face
   // of a post), so a whole banner can be stretched or hidden. A piece beside: that side's post goes and the banner runs
   // on to the block edge. A piece on top (an extension or another expandable checkpoint, 5 units up with the same axes):
-  // the banner goes and the post tops (4.915) rise to the layer's top, where the posts above start. Plain fixed loop, no
-  // early exit (see beFinRun on ANGLE).
+  // the banner goes and the post tops (4.915) rise to the layer's top, where the posts above start. A floating piece
+  // (catalog.js airCheckpoint) has a bottom bar too, in the banner band below y = 1: it runs on like the banner, and goes
+  // where a piece is right under it. Plain fixed loop, no early exit (see beFinRun on ANGLE).
   const JOIN_VERTEX = `#include <begin_vertex>
     float beZ = abs(transformed.z);
     bool bePost = beZ > 0.105 && beZ < 0.108, beBanner = beZ > 0.103 && beZ < 0.105;
@@ -1304,8 +1305,8 @@ self.TM.water = (() => {
         beM = modelMatrix * instanceMatrix;
       #endif
       float beS = transformed.x > 0.0 ? 1.0 : -1.0;
-      vec3 beX = normalize(beM[0].xyz), beY = normalize(beM[1].xyz), beWant = beM[3].xyz + beX * (20.0 * beS), beUp = beM[3].xyz + beY * 5.0;
-      bool beNext = false, beAbove = false;
+      vec3 beX = normalize(beM[0].xyz), beY = normalize(beM[1].xyz), beWant = beM[3].xyz + beX * (20.0 * beS), beUp = beM[3].xyz + beY * 5.0, beDown = beM[3].xyz - beY * 5.0;
+      bool beNext = false, beAbove = false, beBelow = false, beLow = beBanner && transformed.y < 1.0;
       for (int i = 0; i < ${JOIN_MAX}; i++) {
         if (i >= beJoinCount) break;
         vec3 o = texelFetch(beJoin, ivec2(i, 0), 0).xyz;
@@ -1313,8 +1314,9 @@ self.TM.water = (() => {
         bool par = abs(dot(x, beX)) > 0.99 && dot(y, beY) > 0.99;
         if (par && distance(o, beWant) < 0.25) beNext = true;
         if (par && distance(o, beUp) < 0.25) beAbove = true;
+        if (par && distance(o, beDown) < 0.25) beBelow = true;
       }
-      if ((bePost && beNext) || (beBanner && beAbove)) transformed = vec3(0.0);
+      if ((bePost && beNext) || (beBanner && !beLow && beAbove) || (beLow && beBelow)) transformed = vec3(0.0);
       else {
         if (beBanner && beNext) transformed.x = 10.0 * beS;
         if (bePost && beAbove && transformed.y > 4.5) transformed.y = 5.0;
