@@ -27094,6 +27094,7 @@
           }
           clear() {
             ((this.__beEdits = (this.__beEdits ?? 0) + 1),
+              delete this.__beSpawns,
               ((0, v.gn)(this, l, "f").length = 0),
               (0, v.gn)(this, c, "f").clear(),
               (0, v.gn)(this, h, "f").clear());
@@ -27407,7 +27408,7 @@
                 t.checkpointOrder,
                 t.startOrder,
               );
-            return e;
+            return (self.TM.setSpawns(e, this.__beSpawns), e);
           }
           loadTrackData(e) {
             return (
@@ -27417,6 +27418,7 @@
               e.forEachPart((e, t, n, i, r, a, s, o, l) => {
                 this.setPart(e, t, n, i, r, a, s, o, l);
               }),
+              self.TM.setSpawns(this, e.__beSpawns),
               !0
             );
           }
@@ -32962,7 +32964,7 @@
                       : 3 == A
                         ? e.push(255 & l, (l >>> 8) & 255, (l >>> 16) & 255)
                         : 4 == A && e.push(255 & l, (l >>> 8) & 255, (l >>> 16) & 255, (l >>> 24) & 255),
-                  e.push(255 & ((3 & s.rotation) | ((7 & s.rotationAxis) << 2) | (s.rotation % 1 != 0 ? self.TM.HALF_TURN : 0)), 255 & s.color),
+                  e.push(255 & ((3 & s.rotation) | ((7 & s.rotationAxis) << 2) | (s.rotation % 1 != 0 ? self.TM.HALF_TURN : 0) | self.TM.spawnBit(this, s)), 255 & s.color),
                   T.bK.includes(r))
                 ) {
                   if (null == s.checkpointOrder) throw new Error("Checkpoint has no checkpoint order");

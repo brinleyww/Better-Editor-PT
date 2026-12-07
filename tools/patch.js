@@ -51,6 +51,23 @@ apply('main.bundle.js', [
     'e.push(255 & ((3 & s.rotation) | ((7 & s.rotationAxis) << 2)), 255 & s.color),',
     'e.push(255 & ((3 & s.rotation) | ((7 & s.rotationAxis) << 2) | (s.rotation % 1 != 0 ? self.TM.HALF_TURN : 0)), 255 & s.color),',
   ],
+  // Royale spawns (tm_runtime.js spawnBit): a picked checkpoint keeps its pick in its rotation byte, the editor's track keeps
+  // the picks in __beSpawns and hands them to the TrackData it makes, and back when it loads one.
+  [
+    'Royale spawn bit',
+    '| (s.rotation % 1 != 0 ? self.TM.HALF_TURN : 0)), 255 & s.color),',
+    '| (s.rotation % 1 != 0 ? self.TM.HALF_TURN : 0) | self.TM.spawnBit(this, s)), 255 & s.color),',
+  ],
+  [
+    'Royale spawns: editor track to TrackData',
+    '                t.checkpointOrder,\n                t.startOrder,\n              );\n            return e;\n          }\n          loadTrackData(e) {',
+    '                t.checkpointOrder,\n                t.startOrder,\n              );\n            return (self.TM.setSpawns(e, this.__beSpawns), e);\n          }\n          loadTrackData(e) {',
+  ],
+  [
+    'Royale spawns: TrackData to editor track',
+    '                this.setPart(e, t, n, i, r, a, s, o, l);\n              }),\n              !0',
+    '                this.setPart(e, t, n, i, r, a, s, o, l);\n              }),\n              self.TM.setSpawns(this, e.__beSpawns),\n              !0',
+  ],
   // tm_cull.js: each part type in spatial chunks the camera can skip, and Low performance mode (from NSWS).
   ["track meshes in chunks", "              const l = new b.ZLX(n.geometry, n.material, o.length);\n              ((l.matrixAutoUpdate = !1),\n                (l.matrixWorldAutoUpdate = !1),\n                (l.frustumCulled = !1),\n                (l.castShadow = i),\n                (l.receiveShadow = !0));\n              for (let e = 0; e < o.length; ++e) l.setMatrixAt(e, o[e].matrix);\n              if (\n                ((0, v.gn)(this, r, \"f\").scene.add(l),\n                (0, v.gn)(this, p, \"f\").push({ trackPartId: e.configuration.id, color: t, mesh: l }),\n                null != a)\n              ) {\n                const n = new M.t(l, a);\n                (n.update(new b.Zcv(new b.Pq0(0, 1, 0), 0), s),\n                  (0, v.gn)(this, r, \"f\").scene.add(n),\n                  (0, v.gn)(this, p, \"f\").push({ trackPartId: e.configuration.id, color: t, mesh: n }));\n              }\n", "              // tm_cull.js: the parts in chunks the camera can skip; Low performance mode drops their flat shadows.\n              const all = o;\n              for (const o of self.TM.cull.split(all, n.geometry)) {\n                const l = new b.ZLX(n.geometry, n.material, o.length);\n                ((l.matrixAutoUpdate = !1),\n                  (l.matrixWorldAutoUpdate = !1),\n                  (l.frustumCulled = !0),\n                  (l.castShadow = i),\n                  (l.receiveShadow = !0));\n                for (let e = 0; e < o.length; ++e) l.setMatrixAt(e, o[e].matrix);\n                // Penalty grass tufts (TM.tufts): their own meshes, children of this one.\n                if (n.userData.tufts)\n                  self.TM.tufts.beside({ InstancedMesh: b.ZLX, Matrix4: b.kn4 }, (0, v.gn)(this, r, \"f\").scene, l, n.userData.tufts.geometry, n.userData.tufts.material);\n                if (\n                  ((0, v.gn)(this, r, \"f\").scene.add(l),\n                  self.TM.cull.add((0, v.gn)(this, r, \"f\").scene, l),\n                  (0, v.gn)(this, p, \"f\").push({ trackPartId: e.configuration.id, color: t, mesh: l }),\n                  null != a && !self.TM.cull.low)\n                ) {\n                  const n = new M.t(l, a);\n                  (n.update(new b.Zcv(new b.Pq0(0, 1, 0), 0), s),\n                    self.TM.cull.flat(n, l),\n                    (0, v.gn)(this, r, \"f\").scene.add(n),\n                    (0, v.gn)(this, p, \"f\").push({ trackPartId: e.configuration.id, color: t, mesh: n }));\n                }\n              }\n"],
   // A No engine plate: the throttle doesn't rev the engine or spin the wheels in the air (tm_hud.js knows the effects).
@@ -414,6 +431,7 @@ apply('main.bundle.js', [
             (((0, v.gn)(this, l, "f").length = 0),`,
     `clear() {
             ((this.__beEdits = (this.__beEdits ?? 0) + 1),
+              delete this.__beSpawns,
               ((0, v.gn)(this, l, "f").length = 0),`,
   ],
   [

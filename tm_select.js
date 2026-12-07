@@ -113,7 +113,7 @@
   }
   // A see-through overlay on the part's own mesh (drawn over it, so it wins any z-fight), and its box drawn through
   // everything in front of it.
-  function makeMark(p, fill) {
+  function makeMark(p, fill, color = BLUE) {
     const T = ed.three,
       g = geometryOf(p);
     if (!g) return null;
@@ -126,7 +126,7 @@
       pts = [];
     for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]])
       pts.push(new T.Pq0(...c[i]), new T.Pq0(...c[j]));
-    const box = new T.DXC(new T.LoY().setFromPoints(pts), new T.mrM({ color: BLUE, transparent: !0, opacity: fill ? 0.9 : 0.55, depthTest: !1 }));
+    const box = new T.DXC(new T.LoY().setFromPoints(pts), new T.mrM({ color, transparent: !0, opacity: fill ? 0.9 : 0.55, depthTest: !1 }));
     box.renderOrder = 1000;
     const m = new T.YJl();
     m.matrixAutoUpdate = !1;
@@ -135,7 +135,7 @@
     if (fill) {
       const o = new T.eaF(
         g,
-        new T.V9B({ color: BLUE, transparent: !0, opacity: 0.4, depthWrite: !1, polygonOffset: !0, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
+        new T.V9B({ color, transparent: !0, opacity: 0.4, depthWrite: !1, polygonOffset: !0, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
       );
       o.renderOrder = 999;
       m.add(o);
@@ -176,9 +176,13 @@
     const n = { ...desc(sel), ...fields };
     if (!aboveGround(n)) return say(why ?? 'It would go below the ground');
     if (self.__beCupLock?.refuse(n.id)) return;
+    const sc = E().scene(),
+      from = self.TM.spawnKey(sel.x, sel.y, sel.z),
+      spawn = sel.checkpointOrder != null && !!sc.__beSpawns?.has(from);
     const r = removeExact(sel);
     if (!r) return select(null);
-    const sc = E().scene();
+    // A Royale spawn checkpoint stays one where it goes.
+    spawn && (sc.__beSpawns.delete(from), sc.__beSpawns.add(self.TM.spawnKey(n.x, n.y, n.z)));
     sc.setPart(n.x, n.y, n.z, n.id, n.rotation, n.rotationAxis, n.color, n.checkpointOrder, n.startOrder);
     const list = sc.__bePlaced();
     sel = list[list.length - 1];
@@ -282,6 +286,60 @@
     keep ? select(keep.ref) : redraw();
   }
 
+  // ---- Royale spawns -----------------------------------------------------------------------------------------------
+  // Not So Weekly Shorts' Royale mode (nsws_bridge.js sets self.__beRoyale while it is picked): after a car crosses a
+  // checkpoint number, a reset puts it at the checkpoint of that number picked here (tm_runtime.js spawnKey). A
+  // checkpoint is every piece of its number within GROUP world units of another (wide, side by side or expandable), the
+  // way NSWS's physics worker groups them, and all of its pieces are picked together.
+  const GROUP = 25;
+  const GREEN = 0x3ce06a;
+  const royale = () => !!self.__beRoyale;
+  const isGate = (p) => p?.checkpointOrder != null;
+  const keyOf = (p) => self.TM.spawnKey(p.x, p.y, p.z);
+  const isSpawn = (p, sc) => isGate(p) && !!sc.__beSpawns?.has(keyOf(p));
+  let spawnMarks = [],
+    spawnSig = null;
+  function gateGroup(p, list) {
+    const left = list.filter((q) => q !== p && q.checkpointOrder === p.checkpointOrder),
+      out = [p];
+    for (let i = 0; i < out.length; i++)
+      for (let j = left.length - 1; j >= 0; j--) {
+        const a = out[i],
+          b = left[j];
+        Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) * SIZE <= GROUP && out.push(left.splice(j, 1)[0]);
+      }
+    return out;
+  }
+  function toggleSpawn() {
+    if (!sel || !isGate(sel)) return;
+    if (0 != sel.rotationAxis) return say('A Royale spawn has to stand upright');
+    const sc = E().scene(),
+      list = placed(),
+      group = gateGroup(sel, list),
+      was = group.some((p) => isSpawn(p, sc)),
+      set = (sc.__beSpawns ??= new Set());
+    // One spawn per number: picking a checkpoint drops the other picks of its number.
+    for (const p of list) p.checkpointOrder === sel.checkpointOrder && set.delete(keyOf(p));
+    if (!was) for (const p of group) set.add(keyOf(p));
+    set.size || delete sc.__beSpawns;
+    sc.__beEdits = (sc.__beEdits ?? 0) + 1; // a new track code (__beSig)
+    api().sound();
+    E().commit([], []);
+    say(was ? 'Not a Royale spawn any more' : 'Resets after checkpoint ' + (sel.checkpointOrder + 1) + ' come back here');
+    paint();
+  }
+  // Every picked checkpoint drawn green, while Royale is picked and the editor shows its track.
+  function drawSpawns(show) {
+    const sc = E()?.scene(),
+      sig = show && sc ? sc.__beSig() : '';
+    if (sig !== spawnSig) {
+      spawnSig = sig;
+      for (const m of spawnMarks) dropMark(m);
+      spawnMarks = sig ? placed().filter((p) => isSpawn(p, sc)).map((p) => makeMark(p, !0, GREEN)).filter(Boolean) : [];
+      paint();
+    }
+  }
+
   // ---- Selection and its panel -----------------------------------------------------------------------------------
 
   function select(p) {
@@ -313,6 +371,7 @@
 .be-sel .be-sel-gap { width: 10px; }
 .be-sel .be-sel-join { display: flex; align-items: center; gap: 6px; }
 .be-sel .be-sel-join[hidden] { display: none; }
+.be-sel .button.selected { background-color: #2f7a45; }
 .be-sel .be-sel-colors { display: flex; gap: 4px; }
 .be-sel .be-sel-colors > .button { padding: 2px 4px; }
 .be-sel .be-sel-colors > .button > img { width: 34px; height: 34px; }
@@ -355,10 +414,14 @@
     join.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-gap' }));
     button(join, img('arrow_up') + 'Taller', 'Make the checkpoint one layer taller (Shift + T)', taller);
     button(join, img('arrow_down') + 'Shorter', 'Make the checkpoint one layer shorter (Shift + G)', shorter);
+    // Royale checkpoints only.
+    const spawn = row.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-join' }));
+    spawn.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-gap' }));
+    const spawnBtn = button(spawn, img('checkpoint') + 'Royale spawn', 'Royale: a reset after this checkpoint number puts the car here (Shift + S)', toggleSpawn);
     row.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-gap' }));
     button(row, img('delete') + 'Delete', 'Delete it (Delete)', remove, 'be-del');
     api().root().appendChild(box);
-    return { box, name: box.querySelector('b'), info: box.querySelector('.be-sel-head > span'), colors: box.children[2], msg: box.children[3], join, colorsOf: null };
+    return { box, name: box.querySelector('b'), info: box.querySelector('.be-sel-head > span'), colors: box.children[2], msg: box.children[3], join, spawn, spawnBtn, colorsOf: null };
   }
   function say(t) {
     if (!ui) return;
@@ -376,6 +439,8 @@
       i = cands.indexOf(sel);
     ui.name.textContent = api().label(id) ?? 'Block ' + id;
     ui.join.hidden = !joinOf(sel);
+    ui.spawn.hidden = !(royale() && isGate(sel));
+    ui.spawnBtn.classList.toggle('selected', !ui.spawn.hidden && gateGroup(sel, placed()).some((p) => isSpawn(p, E().scene())));
     ui.info.textContent = n > 1 && i >= 0 ? i + 1 + ' of ' + n + ' here, click again for the next' : '';
     // Colour choices, as in the block menu: Default (the environment's) and each colour the block has.
     const key = id + '|' + sel.color;
@@ -405,6 +470,7 @@
     const a = api();
     let act = null;
     if (e.shiftKey && ('KeyT' == e.code || 'KeyG' == e.code) && joinOf(sel)) act = 'KeyT' == e.code ? taller : shorter;
+    else if (e.shiftKey && 'KeyS' == e.code && royale() && isGate(sel)) act = toggleSpawn;
     else if ('Escape' == e.code) act = () => select(null);
     else if ('Backspace' == e.code || a.key(e, 'EditorDelete')) act = remove;
     else if (a.key(e, 'EditorRotatePart')) act = turn;
@@ -436,6 +502,7 @@
     }
     const show = on && a.ok();
     mark && (mark.visible = show);
+    drawSpawns(royale() && a.ok());
     ui && (ui.box.hidden = !show || !sel);
     // The hover test goes through every block, so on a big track it runs less often (at most 1/8 of the time).
     const now = performance.now();
@@ -502,6 +569,9 @@
       dropMark(mark);
       dropMark(hoverMark);
       mark = hoverMark = null;
+      for (const m of spawnMarks) dropMark(m);
+      spawnMarks = [];
+      spawnSig = null;
       btn?.remove();
       ui?.box.remove();
       ed = ui = btn = null;
@@ -509,7 +579,9 @@
       sel = null;
     },
     // For tools/test/select.mjs.
-    state: () => ({ on, sel: sel ? desc(sel) : null, cands: cands.map(desc), hover: hoverMark?.userData.part ? desc(hoverMark.userData.part) : null }),
+    state: () => ({ on, sel: sel ? desc(sel) : null, cands: cands.map(desc), hover: hoverMark?.userData.part ? desc(hoverMark.userData.part) : null, spawnMarks: spawnMarks.length }),
+    select: (p) => (setOn(!0), select(p)),
+    toggleSpawn,
     setOn: (v) => setOn(!!v),
     // Page px of a world point, for tests.
     screen(x, y, z) {

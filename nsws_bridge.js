@@ -880,6 +880,8 @@ ${S} .nl-load{display:none;}
             }
         } else if (msg.type === "mode") {
             mode = ["rocket", "royale"].includes(msg.mode) ? msg.mode : "normal";
+            // tm_select.js offers Royale spawns while Royale is picked.
+            self.__beRoyale = mode === "royale";
             reply({ ok: true });
         } else if (msg.type === "dirty") {
             // Asked before NSWS reloads for an update. Watching someone build holds the player's own track aside.

@@ -1,5 +1,13 @@
 [
     {
+        "id": 47,
+        "version": "35.33",
+        "changes": [
+            "Royale spawn in the Select tool: with Royale picked in Not So Weekly Shorts, pick the checkpoint a reset takes you to after that checkpoint number (Shift + S)",
+            "Picked checkpoints show green in the editor and are saved in the track code"
+        ]
+    },
+    {
         "id": 46,
         "version": "35.32",
         "changes": [

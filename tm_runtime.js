@@ -676,14 +676,29 @@ self.TM = (() => {
     if (!out) m.set(key, (out = turnTiles(boxTiles(boxes), rot, axis)));
     return out;
   }
-  // Does any part of a track sit turned by an eighth? Such a track is always written as a PolyTrackBE1 code.
+  // Does any part of a track sit turned by an eighth, or is any checkpoint a Royale spawn? Such a track is always written
+  // as a PolyTrackBE1 code.
   function halfTurns(track) {
     let half = false;
-    track.forEachPart((x, y, z, id, rot) => {
-      if (isHalf(rot)) half = true;
+    const spawns = track.__beSpawns;
+    track.forEachPart((x, y, z, id, rot, axis, color, order) => {
+      if (isHalf(rot) || (order != null && spawns?.has(spawnKey(x, y, z)))) half = true;
     });
     return half;
   }
+  // Royale spawns (Not So Weekly Shorts' Royale mode): after a car crosses a checkpoint number, a reset puts it at the
+  // checkpoint of that number picked here. A track (TrackData or the editor's own) keeps them in __beSpawns, a Set of
+  // "x|y|z" tile positions; a BE1 code sets ROYALE_SPAWN in each picked checkpoint's rotation byte. Readers from before
+  // this ignore the bit.
+  const ROYALE_SPAWN = 64;
+  const spawnKey = (x, y, z) => x + '|' + y + '|' + z;
+  const spawnsOf = (track) => (track?.__beSpawns?.size ? track.__beSpawns : null);
+  function setSpawns(track, set) {
+    if (set?.size) track.__beSpawns = new Set(set);
+    else delete track.__beSpawns;
+  }
+  // The bit a part's rotation byte gets in a BE1 code (writers in main.bundle.js and the simulation worker).
+  const spawnBit = (track, p) => (p.checkpointOrder != null && track.__beSpawns?.has(spawnKey(p.x, p.y, p.z)) ? ROYALE_SPAWN : 0);
   // A matrix's columns: the turned part's own x, y and z axes.
   const columns = (M) => [[M[0], M[3], M[6]], [M[1], M[4], M[7]], [M[2], M[5], M[8]]];
   // Two boxes, each a centre c, three unit axes A (A[k] = [x, y, z]) and half sizes h: do they overlap?
@@ -4062,6 +4077,7 @@ self.TM = (() => {
           so = i32();
         }
         track.addPart(x, y, z, id, rot, axis, color, cp, so);
+        if (b & ROYALE_SPAWN && cp != null) (track.__beSpawns ??= new Set()).add(spawnKey(x, y, z));
       }
     }
     return track;
@@ -4179,6 +4195,11 @@ self.TM = (() => {
     nextTurn,
     turnPart,
     halfTurns,
+    ROYALE_SPAWN,
+    spawnKey,
+    spawnsOf,
+    setSpawns,
+    spawnBit,
     rotM,
     quat,
     turnTiles,
