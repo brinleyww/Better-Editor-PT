@@ -7,7 +7,7 @@
 // Hooks (tools/patch.js): __beAssetEditor (select, selecting, cancel, part, paste, clipboard), __beAssetPicking /
 // __beAssetPicked (the copy tool's selection), __beAssetPlaced (a paste was put down).
 self.TM.assets = (() => {
-  const API = 'https://pt-leaderboard-proxy.bringleyw.workers.dev/';
+  const API = 'https://nsws-api.bringleyw.workers.dev/';
   const SORT_KEY = 'be-assets-sort';
   const LIST_FRESH_MS = 60_000;
   const MAX_PARTS = 5000;
