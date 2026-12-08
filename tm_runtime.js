@@ -676,16 +676,64 @@ self.TM = (() => {
     if (!out) m.set(key, (out = turnTiles(boxTiles(boxes), rot, axis)));
     return out;
   }
-  // Does any part of a track sit turned by an eighth, or is any checkpoint a Royale spawn? Such a track is always written
-  // as a PolyTrackBE1 code.
+  // Does any part of a track sit turned by an eighth, is any checkpoint a Royale spawn, or has any checkpoint one of the
+  // checkpoint colours? Such a track is always written as a PolyTrackBE1 code.
   function halfTurns(track) {
     let half = false;
     const spawns = track.__beSpawns;
     track.forEachPart((x, y, z, id, rot, axis, color, order) => {
-      if (isHalf(rot) || (order != null && spawns?.has(spawnKey(x, y, z)))) half = true;
+      if (isHalf(rot) || (order != null && (spawns?.has(spawnKey(x, y, z)) || isCpColor(color)))) half = true;
     });
     return half;
   }
+  // Checkpoint colours: more part colours (the game's colour byte, PartColor ids from CP_FIRST) that only checkpoints
+  // have, each painting the banner and the line on the road (materials Checkpoint and CpJoinBanner). Never red, so a
+  // checkpoint can't be taken for the finish. Every checkpoint part's colour list (cpSlots, from the part's constructor
+  // in main.bundle.js and the simulation worker) gets one slot per colour on the Summer colours, and hidden ones on the
+  // Winter and Desert colours that the track's meshes use on those environments (cpSlot). Hidden ids are never saved.
+  const CP_FIRST = 48;
+  const srgb = (c) => Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055));
+  const linHex = (r, g, b) => '#' + [r, g, b].map((c) => srgb(c).toString(16).padStart(2, '0')).join('');
+  // Linear colours about as bright as the stock yellow (0.8, 0.597, 0).
+  const CP_COLORS = [
+    ['Blue', 0.02, 0.16, 0.8],
+    ['Cyan', 0.0, 0.5, 0.75],
+    ['Green', 0.04, 0.55, 0.04],
+    ['Lime', 0.32, 0.75, 0.0],
+    ['Orange', 0.9, 0.17, 0.0],
+    ['Purple', 0.3, 0.04, 0.75],
+    ['Pink', 0.85, 0.12, 0.45],
+    ['White', 0.8, 0.8, 0.8],
+  ].map(([name, r, g, b], k) => ({ id: CP_FIRST + k, name, hex: linHex(r, g, b) }));
+  const isCpColor = (c) => c >= CP_FIRST && c < CP_FIRST + CP_COLORS.length;
+  // The editor's colour button for a checkpoint colour: a gate in that colour (a picture of the part shows too little of it).
+  function cpIcon(c) {
+    const hex = CP_COLORS[c - CP_FIRST]?.hex ?? '#e7cc00';
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M14 40h36l8 18H6z" fill="#5f6878"/>` +
+      `<path d="M12 50h40v4H12z" fill="${hex}"/><path d="M10 10h5v40h-5zM49 10h5v40h-5z" fill="#1c1c1c"/>` +
+      `<path d="M10 10h44v10H10z" fill="${hex}"/></svg>`;
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
+  const CP_HIDDEN = 256;
+  const cpHiddenId = (c, env) => CP_HIDDEN + (c - CP_FIRST) * 4 + env;
+  const cpHidden = (id) => id >= CP_HIDDEN;
+  // PartColor ids of the environments' own colours: Summer 1, Winter 2, Desert 3.
+  function cpSlots(slots, isCheckpoint) {
+    if (!isCheckpoint || !Array.isArray(slots)) return slots;
+    const env = new Map(slots.map((s) => [s.id, s])),
+      base = env.get(1) ?? slots[0] ?? { colors: {} },
+      out = slots.slice();
+    for (const c of CP_COLORS) {
+      const paint = { Checkpoint: c.hex, CpJoinBanner: c.hex };
+      out.push({ id: c.id, colors: { ...base.colors, ...paint } });
+      for (const e of [2, 3]) if (env.has(e)) out.push({ id: cpHiddenId(c.id, e), colors: { ...env.get(e).colors, ...paint } });
+    }
+    return out;
+  }
+  // The colour slot a placed part's mesh comes from: a checkpoint colour on a Winter or Desert track takes that
+  // environment's road colours. envColor is the environment's own PartColor id.
+  const cpSlot = (color, envColor) => (isCpColor(color) && (envColor == 2 || envColor == 3) ? cpHiddenId(color, envColor) : color);
   // Royale spawns (Not So Weekly Shorts' Royale mode): after a car crosses a checkpoint number, a reset puts it at the
   // checkpoint of that number picked here. A track (TrackData or the editor's own) keeps them in __beSpawns, a Set of
   // "x|y|z" tile positions; a BE1 code sets ROYALE_SPAWN in each picked checkpoint's rotation byte. Readers from before
@@ -4065,7 +4113,7 @@ self.TM = (() => {
           axis = (b >> 2) & 7;
         if (!(axis in ctx.axes)) return null;
         const color = t[n++];
-        if (!(color in ctx.colors)) return null;
+        if (!(color in ctx.colors) && !isCpColor(color)) return null;
         let cp = null;
         if (ctx.checkpointIds.includes(id)) {
           if (t.length - n < 2) return null;
@@ -4196,6 +4244,13 @@ self.TM = (() => {
     turnPart,
     halfTurns,
     ROYALE_SPAWN,
+    CP_COLORS,
+    isCpColor,
+    cpSlots,
+    cpSlot,
+    cpHidden,
+    cpIcon,
+    cpName: (c) => CP_COLORS[c - CP_FIRST]?.name ?? null,
     spawnKey,
     spawnsOf,
     setSpawns,

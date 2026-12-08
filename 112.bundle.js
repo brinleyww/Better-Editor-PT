@@ -10,7 +10,7 @@
         a = n.n(o)()(s());
       a.push([
         t.id,
-        ".editor-side-toolbar-ui {\n\tdisplay: flex;\n\tflex-direction: column;\n\tposition: absolute;\n\tbottom: 40px;\n\tleft: var(--safe-area-left);\n}\n.editor-side-toolbar-ui.touch {\n\tbottom: 176px;\n}\n\n.editor-side-toolbar-ui > .accordion {\n\tdisplay: flex;\n\tflex-direction: row;\n\twidth: 100px;\n\toverflow: hidden; /* Use hidden if clip is not supported */\n\toverflow: clip;\n\ttransition: width 0.25s ease-out;\n}\n.editor-side-toolbar-ui.touch > .accordion {\n\twidth: 120px;\n}\n.editor-side-toolbar-ui > .accordion.open {\n\twidth: auto;\n}\n\n.editor-side-toolbar-ui button {\n\tposition: relative;\n\tflex-shrink: 0;\n\tmargin: 0;\n\tpadding: 0;\n\twidth: 100px;\n\theight: 100px;\n\tbackground-color: rgba(17, 32, 82, 0.48);\n\tborder: none;\n\tpointer-events: auto;\n\tcursor: pointer;\n\ttransition: background-color 0.25s ease-out;\n}\n.editor-side-toolbar-ui button:hover {\n\tbackground-color: rgba(37, 54, 105, 0.48);\n}\n.editor-side-toolbar-ui > .accordion > button:not(:first-of-type) {\n\tbackground-color: rgba(17, 32, 82, 0.35);\n}\n.editor-side-toolbar-ui > .accordion > button:not(:first-of-type):hover {\n\tbackground-color: rgba(37, 54, 105, 0.35);\n}\n.editor-side-toolbar-ui > .accordion > button:not(:first-of-type).selected {\n\tbackground-color: rgba(17, 32, 82, 0.55);\n}\n.editor-side-toolbar-ui > .accordion > button:not(:first-of-type):active {\n\tbackground-color: rgba(17, 32, 82, 0.6);\n}\n@media (hover: none) {\n\t.editor-side-toolbar-ui button:hover {\n\t\tbackground-color: rgba(17, 32, 82, 0.48);\n\t}\n}\n.editor-side-toolbar-ui button:active {\n\tbackground-color: rgba(17, 32, 82, 0.6);\n\ttransition: none;\n}\n\n.editor-side-toolbar-ui.touch button {\n\twidth: 120px;\n\theight: 120px;\n}\n\n.editor-side-toolbar-ui button img {\n\tmargin: 0;\n\tpadding: 20%;\n\tvertical-align: top;\n\twidth: 100%;\n    height: 100%;\n\tbox-sizing: border-box;\n\tpointer-events: none;\n\ttransition: transform 0.25s ease-out;\n\tfilter: drop-shadow(2px 2px 2px rgba(0, 0, 0, 0.5));\n}\n.editor-side-toolbar-ui button:active img {\n\ttransition: none;\n\ttransform: scale(0.9);\n}\n\n.editor-side-toolbar-ui > .be-turn { display: flex; flex-direction: row; } .editor-side-toolbar-ui button.be-step { width: 50px; } .editor-side-toolbar-ui.touch button.be-step { width: 60px; } .editor-side-toolbar-ui button.be-step.selected { background-color: rgba(37, 54, 105, 0.75); } .editor-side-toolbar-ui button.be-step > span { flex-direction: column; line-height: 1.1; } .editor-side-toolbar-ui button.be-step small { font-size: 11px; opacity: 0.8; } .editor-side-toolbar-ui button.rotate > span {\n\tdisplay: flex;\n\tjustify-content: center;\n\talign-items: center;\n\tposition: absolute;\n\ttop: 0;\n\tleft: 1px;\n\twidth: 100%;\n\theight: 100%;\n\tcolor: var(--text-color);\n\tfont-size: 16px;\n\ttext-shadow: 0 0 2px #000;\n\tpointer-events: none;\n\ttransition: transform 0.25s ease-out;\n}\n.editor-side-toolbar-ui button.rotate:active > span {\n\ttransition: none;\n\ttransform: scale(0.9);\n}\n",
+        ".editor-side-toolbar-ui {\n\tdisplay: flex;\n\tflex-direction: column;\n\tposition: absolute;\n\tbottom: 40px;\n\tleft: var(--safe-area-left);\n}\n.editor-side-toolbar-ui.touch {\n\tbottom: 176px;\n}\n\n.editor-side-toolbar-ui > .accordion {\n\tdisplay: flex;\n\tflex-direction: row;\n\twidth: 100px;\n\toverflow: hidden; /* Use hidden if clip is not supported */\n\toverflow: clip;\n\ttransition: width 0.25s ease-out;\n}\n.editor-side-toolbar-ui.touch > .accordion {\n\twidth: 120px;\n}\n.editor-side-toolbar-ui > .accordion.open {\n\twidth: auto;\n}\n\n.editor-side-toolbar-ui button {\n\tposition: relative;\n\tflex-shrink: 0;\n\tmargin: 0;\n\tpadding: 0;\n\twidth: 100px;\n\theight: 100px;\n\tbackground-color: rgba(17, 32, 82, 0.48);\n\tborder: none;\n\tpointer-events: auto;\n\tcursor: pointer;\n\ttransition: background-color 0.25s ease-out;\n}\n.editor-side-toolbar-ui button:hover {\n\tbackground-color: rgba(37, 54, 105, 0.48);\n}\n.editor-side-toolbar-ui > .accordion > button:not(:first-of-type) {\n\tbackground-color: rgba(17, 32, 82, 0.35);\n}\n.editor-side-toolbar-ui > .accordion > button:not(:first-of-type):hover {\n\tbackground-color: rgba(37, 54, 105, 0.35);\n}\n.editor-side-toolbar-ui > .accordion > button:not(:first-of-type).selected {\n\tbackground-color: rgba(17, 32, 82, 0.55);\n}\n.editor-side-toolbar-ui > .accordion > button:not(:first-of-type):active {\n\tbackground-color: rgba(17, 32, 82, 0.6);\n}\n@media (hover: none) {\n\t.editor-side-toolbar-ui button:hover {\n\t\tbackground-color: rgba(17, 32, 82, 0.48);\n\t}\n}\n.editor-side-toolbar-ui button:active {\n\tbackground-color: rgba(17, 32, 82, 0.6);\n\ttransition: none;\n}\n\n.editor-side-toolbar-ui.touch button {\n\twidth: 120px;\n\theight: 120px;\n}\n\n.editor-side-toolbar-ui button img {\n\tmargin: 0;\n\tpadding: 20%;\n\tvertical-align: top;\n\twidth: 100%;\n    height: 100%;\n\tbox-sizing: border-box;\n\tpointer-events: none;\n\ttransition: transform 0.25s ease-out;\n\tfilter: drop-shadow(2px 2px 2px rgba(0, 0, 0, 0.5));\n}\n.editor-side-toolbar-ui button:active img {\n\ttransition: none;\n\ttransform: scale(0.9);\n}\n\n.editor-side-toolbar-ui > .be-turn { display: flex; flex-direction: row; } .editor-side-toolbar-ui button.be-cpnums > span { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; font-size: 20px; color: #fff; } .editor-side-toolbar-ui button.be-cpnums small { font-size: 11px; opacity: 0.8; } .editor-side-toolbar-ui button.be-cpnums.selected { background-color: rgba(37, 54, 105, 0.75); } .editor-side-toolbar-ui button.be-step { width: 50px; } .editor-side-toolbar-ui.touch button.be-step { width: 60px; } .editor-side-toolbar-ui button.be-step.selected { background-color: rgba(37, 54, 105, 0.75); } .editor-side-toolbar-ui button.be-step > span { flex-direction: column; line-height: 1.1; } .editor-side-toolbar-ui button.be-step small { font-size: 11px; opacity: 0.8; } .editor-side-toolbar-ui button.rotate > span {\n\tdisplay: flex;\n\tjustify-content: center;\n\talign-items: center;\n\tposition: absolute;\n\ttop: 0;\n\tleft: 1px;\n\twidth: 100%;\n\theight: 100%;\n\tcolor: var(--text-color);\n\tfont-size: 16px;\n\ttext-shadow: 0 0 2px #000;\n\tpointer-events: none;\n\ttransition: transform 0.25s ease-out;\n}\n.editor-side-toolbar-ui button.rotate:active > span {\n\ttransition: none;\n\ttransform: scale(0.9);\n}\n",
         "",
       ]);
       const r = a;
@@ -609,6 +609,19 @@
                 row.appendChild(u),
                 row.appendChild(step),
                 (0, i.gn)(this, mt, "f").appendChild(row));
+              const nums = document.createElement("button"),
+                show = () => {
+                  const on = !!self.TM.cpNums?.on();
+                  (nums.classList.toggle("selected", on), (nums.title = "Checkpoint numbers while driving: " + (on ? "on" : "off")));
+                };
+              ((nums.className = "be-cpnums"),
+                (nums.innerHTML = "<span>123<small>driving</small></span>"),
+                show(),
+                nums.addEventListener("click", () => {
+                  (e.playUIClick(), self.TM.cpNums?.set(!self.TM.cpNums.on()), show());
+                }),
+                (self.__beCpNumsShow = show),
+                (0, i.gn)(this, mt, "f").appendChild(nums));
             })(),
             (0, i.GG)(this, vt, document.createElement("div"), "f"),
             ((0, i.gn)(this, vt, "f").innerHTML = '<img src="images/rotate.svg">'),
@@ -1920,7 +1933,7 @@
               ((h = document.createElement("div")),
                 (h.className = "color-panel hidden"),
                 (0, i.gn)(this, pe, "f").prepend(h));
-              const t = [at.A.Default].concat(Array.from(n.colors.keys()));
+              const t = [at.A.Default].concat(Array.from(n.colors.keys()).filter((k) => !self.TM.cpHidden(k)));
               for (const e of t) {
                 const t = document.createElement("button");
                 (t.addEventListener("click", () => {
@@ -2083,7 +2096,8 @@
                   case Dt.A.Desert:
                     n = at.A.Desert;
                 }
-              const s = t.trackPartData.colors.get(n);
+              const env = (0, i.gn)(this, jt, "f").environment,
+                s = t.trackPartData.colors.get(self.TM.cpSlot(n, env == Dt.A.Winter ? at.A.Winter : env == Dt.A.Desert ? at.A.Desert : at.A.Summer));
               null != s && (e = s.clone());
             }
             ((e.material = t.trackPartData?.configuration.tm ? self.TM.ui.ghostMaterial(w, (0, i.gn)(this, je, "f")) : (0, i.gn)(this, je, "f")),
@@ -2172,6 +2186,7 @@
                   !o.hasAttribute("src"))
                 )
                   if (t == at.A.Default) ((o.src = "images/empty.svg"), (o.className = ""));
+                  else if (self.TM.isCpColor(t)) ((o.src = self.TM.cpIcon(t)), (o.className = ""), (s.title = self.TM.cpName(t)));
                   else {
                     const n = (0, i.gn)(this, Jt, "f").getPart(e.id).colors.get(t);
                     if (null == n) throw new Error("Mesh is not loaded");
@@ -4034,6 +4049,7 @@
         enable() {
           ((0, i.GG)(this, ae, !0, "f"),
             1 == (0, i.gn)(this, Gn, "f").length && (0, i.gn)(this, Kt, "m", Vn).call(this),
+            self.TM.cpNums?.hideAll(),
             (0, i.gn)(this, kn, "f")?.dispose(),
             (0, i.GG)(this, kn, new z((0, i.gn)(this, Zt, "f")), "f"),
             (0, i.gn)(this, kn, "f").refresh((0, i.gn)(this, jt, "f")),

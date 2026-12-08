@@ -4456,7 +4456,7 @@
               (this.category = t),
               (this.id = n),
               (this.models = i),
-              (this.colors = r),
+              (this.colors = self.TM.cpSlots(r, null != s && 0 == s.type)),
               (this.tiles = new l.A(c)),
               (this.detector = s),
               (this.startOffset = o),
@@ -27138,6 +27138,14 @@
           __bePlaced() {
             return (0, v.gn)(this, l, "f");
           }
+          __beCpKit() {
+            return {
+              scene: (0, v.gn)(this, r, "f").scene,
+              THREE: { Mesh: b.eaF, MeshBasicMaterial: b.V9B, PlaneGeometry: b.bdM, Texture: b.gPd, Vector3: b.Pq0, Quaternion: b.PTz, Euler: b.O9p },
+              quat: (e, t) => T.hT(e, t),
+              partSize: C.partSize,
+            };
+          }
           __tmPlacedParts() {
             return new Set((0, v.gn)(this, l, "f").map((e) => e.trackPartData));
           }
@@ -27412,6 +27420,7 @@
           }
           loadTrackData(e) {
             return (
+              self.TM.cpNums?.hide(this),
               this.clear(),
               (this.environment = e.environment),
               (this.sunDirection = e.sunDirection.clone()),
@@ -27483,13 +27492,14 @@
               : (0, v.GG)(this, d, { min: new b.I9Y(), max: new b.I9Y() }, "f");
           }),
           (A = function (e, t, n, i, a, s) {
-            const o = [];
+            const o = [],
+              cpS = self.TM.cpSlot(t, n);
             for (const i of (0, v.gn)(this, l, "f")) {
               let r = i.color;
               (r == x.A.Default && (r = n), i.trackPartData == e && r == t && o.push(i));
             }
             if (o.length > 0) {
-              const n = e.colors.get(t);
+              const n = e.colors.get(cpS);
               if (null == n) throw new Error("Mesh is not loaded");
               // tm_cull.js: the parts in chunks the camera can skip; Low performance mode drops their flat shadows.
               const all = o;
@@ -46598,6 +46608,7 @@
               : (0, R.GG)(this, Wa, null, "f"),
             n.loadTrackData(v),
             n.refreshMeshes(),
+            self.TM.cpNums?.show(n),
             i.generateMountains(n.getBounds()),
             (0, R.GG)(
               this,
@@ -63706,6 +63717,7 @@
             (0, R.GG)(this, Vp, u, "f"),
             t.loadTrackData(i),
             t.refreshMeshes(),
+            self.TM.cpNums?.show(t),
             a.generateMountains(t.getBounds()));
           const f = t.getStartTransform();
           if (null == f) throw new Error("Track has no starting point");

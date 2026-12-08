@@ -11226,7 +11226,7 @@ importScripts("tm_parts.js", "tm_runtime.js");
             (this.category = e),
             (this.id = i),
             (this.models = r),
-            (this.colors = s),
+            (this.colors = self.TM.cpSlots(s, null != a && 0 == a.type)),
             (this.tiles = new no(l)),
             (this.detector = a),
             (this.startOffset = o),

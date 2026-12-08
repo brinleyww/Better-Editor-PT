@@ -501,6 +501,33 @@ apply('main.bundle.js', [
   ["night lights: a part's lamps", "const q = nu.ec(n);", "const q = self.NightLights ? self.NightLights.geometry(nu.ec(n), e, t, rgb) : nu.ec(n);"],
   ["night lights: placed parts", "l.setMatrixAt(e, o[e].matrix);", "l.setMatrixAt(e, o[e].matrix);\n                self.NightLights?.mesh(l);"],
   ["night lights: each frame", "const night = !0 === e.night;", "const night = !0 === e.night;\n            self.NightLights?.frame((0, i.gn)(this, M, \"f\"), e);"],
+  // Checkpoint colours (tm_runtime.js cpSlots): checkpoint parts get a colour slot per checkpoint colour, and the
+  // track's meshes take the Winter or Desert slot of a coloured checkpoint on those environments (cpSlot).
+  ["checkpoint colours: part slots", "(this.colors = r),", "(this.colors = self.TM.cpSlots(r, null != s && 0 == s.type)),"],
+  [
+    "checkpoint colours: track meshes",
+    "(A = function (e, t, n, i, a, s) {\n            const o = [];",
+    "(A = function (e, t, n, i, a, s) {\n            const o = [],\n              cpS = self.TM.cpSlot(t, n);",
+  ],
+  ["checkpoint colours: track mesh lookup", "const n = e.colors.get(t);\n              if (null == n) throw new Error(\"Mesh is not loaded\");\n              // tm_cull.js", "const n = e.colors.get(cpS);\n              if (null == n) throw new Error(\"Mesh is not loaded\");\n              // tm_cull.js"],
+  // Checkpoint numbers while driving (tm_hud.js TM.cpNums): what the labels need from the track scene, put up by the
+  // race and the replay sessions after they load the track, taken down when the scene loads another track.
+  [
+    "checkpoint numbers: scene kit",
+    "          __tmPlacedParts() {",
+    `          __beCpKit() {
+            return {
+              scene: (0, v.gn)(this, r, "f").scene,
+              THREE: { Mesh: b.eaF, MeshBasicMaterial: b.V9B, PlaneGeometry: b.bdM, Texture: b.gPd, Vector3: b.Pq0, Quaternion: b.PTz, Euler: b.O9p },
+              quat: (e, t) => T.hT(e, t),
+              partSize: C.partSize,
+            };
+          }
+          __tmPlacedParts() {`,
+  ],
+  ["checkpoint numbers: new track", "          loadTrackData(e) {\n            return (\n              this.clear(),", "          loadTrackData(e) {\n            return (\n              self.TM.cpNums?.hide(this),\n              this.clear(),"],
+  ["checkpoint numbers: race", "n.loadTrackData(v),\n            n.refreshMeshes(),", "n.loadTrackData(v),\n            n.refreshMeshes(),\n            self.TM.cpNums?.show(n),"],
+  ["checkpoint numbers: replay", "t.loadTrackData(i),\n            t.refreshMeshes(),", "t.loadTrackData(i),\n            t.refreshMeshes(),\n            self.TM.cpNums?.show(t),"],
 ]);
 
 apply('112.bundle.js', [
@@ -1037,6 +1064,48 @@ apply('112.bundle.js', [
     'e.isCheckpoint &&\n                    (a =\n                      self.TM.joinOrder?.((0, i.gn)(this, jt, "f").getCheckpoints(), { id: e.id, x: t.x, y: t.y, z: t.z, rotation: (0, i.gn)(this, ln, "f"), rotationAxis: (0, i.gn)(this, cn, "f") }) ??\n                      (0, i.gn)(this, ve, "f").checkpointOrder);',
   ],
   ['joined checkpoint label', 'for (const n of e) {\n              const e = P.hT(n.rotation, n.rotationAxis),', 'for (const n of self.TM.joinLabels?.(e) ?? e) {\n              const e = P.hT(n.rotation, n.rotationAxis),'],
+  // Checkpoint colours: the colour panel leaves out the hidden Winter and Desert slots (tm_runtime.js cpSlots), and the
+  // ghost of a new block shows a checkpoint colour on this environment's road.
+  [
+    "checkpoint colours: colour buttons",
+    '                  if (t == at.A.Default) ((o.src = "images/empty.svg"), (o.className = ""));\n                  else {',
+    '                  if (t == at.A.Default) ((o.src = "images/empty.svg"), (o.className = ""));\n                  else if (self.TM.isCpColor(t)) ((o.src = self.TM.cpIcon(t)), (o.className = ""), (s.title = self.TM.cpName(t)));\n                  else {',
+  ],
+  ["checkpoint colours: colour panel", "const t = [at.A.Default].concat(Array.from(n.colors.keys()));", "const t = [at.A.Default].concat(Array.from(n.colors.keys()).filter((k) => !self.TM.cpHidden(k)));"],
+  [
+    "checkpoint colours: ghost",
+    "const s = t.trackPartData.colors.get(n);\n              null != s && (e = s.clone());",
+    "const env = (0, i.gn)(this, jt, \"f\").environment,\n                s = t.trackPartData.colors.get(self.TM.cpSlot(n, env == Dt.A.Winter ? at.A.Winter : env == Dt.A.Desert ? at.A.Desert : at.A.Summer));\n              null != s && (e = s.clone());",
+  ],
+  // Checkpoint numbers while driving: a toggle under the rotate buttons (tm_hud.js TM.cpNums keeps the setting), and the
+  // editor's own scene drops any a Test put up.
+  [
+    "checkpoint numbers: toggle",
+    "                row.appendChild(u),\n                row.appendChild(step),\n                (0, i.gn)(this, mt, \"f\").appendChild(row));\n            })(),",
+    `                row.appendChild(u),
+                row.appendChild(step),
+                (0, i.gn)(this, mt, "f").appendChild(row));
+              const nums = document.createElement("button"),
+                show = () => {
+                  const on = !!self.TM.cpNums?.on();
+                  (nums.classList.toggle("selected", on), (nums.title = "Checkpoint numbers while driving: " + (on ? "on" : "off")));
+                };
+              ((nums.className = "be-cpnums"),
+                (nums.innerHTML = "<span>123<small>driving</small></span>"),
+                show(),
+                nums.addEventListener("click", () => {
+                  (e.playUIClick(), self.TM.cpNums?.set(!self.TM.cpNums.on()), show());
+                }),
+                (self.__beCpNumsShow = show),
+                (0, i.gn)(this, mt, "f").appendChild(nums));
+            })(),`,
+  ],
+  [
+    "checkpoint numbers: toggle style",
+    ".editor-side-toolbar-ui > .be-turn { display: flex; flex-direction: row; }",
+    ".editor-side-toolbar-ui > .be-turn { display: flex; flex-direction: row; } .editor-side-toolbar-ui button.be-cpnums > span { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; font-size: 20px; color: #fff; } .editor-side-toolbar-ui button.be-cpnums small { font-size: 11px; opacity: 0.8; } .editor-side-toolbar-ui button.be-cpnums.selected { background-color: rgba(37, 54, 105, 0.75); }",
+  ],
+  ["checkpoint numbers: back in the editor", "            (0, i.gn)(this, kn, \"f\")?.dispose(),\n            (0, i.GG)(this, kn, new z((0, i.gn)(this, Zt, \"f\")), \"f\"),", "            self.TM.cpNums?.hideAll(),\n            (0, i.gn)(this, kn, \"f\")?.dispose(),\n            (0, i.GG)(this, kn, new z((0, i.gn)(this, Zt, \"f\")), \"f\"),"],
 ]);
 
 // The worker keeps its own copy of the part table and track reader, under different minified names.
@@ -1175,6 +1244,8 @@ apply('112.bundle.js', [
     ["test from checkpoint: if (null != e.userControls) {", "            self.TM.fxStep(e.id, t.HEAPU8, tmState);\n            self.TM.fxRecord?.(e.id, tmState);\n            return tmState;\n          }", "            self.TM.fxStep(e.id, t.HEAPU8, tmState);\n            self.TM.fxRecord?.(e.id, tmState);\n            if (null != e.userControls) {\n              const cp = self.TM.cpCapture(e.id, t.HEAPU8, tmState);\n              null != cp && postMessage({ beCp: cp });\n            }\n            return tmState;\n          }"],
     ["test from checkpoint v2: (self.TM.cpSpawn(e.id, t.HEAPU8, e.beSpawn, (n) => t.ccall(\"", "            if (null != tmHeld) return (self.TM.fxRecord?.(e.id, tmHeld, !0), tmHeld);\n            null != e.beSpawn &&\n              (self.TM.cpSpawn(e.id, t.HEAPU8, e.beSpawn, (n) => t.ccall(\"malloc\", \"number\", [\"number\"], [n])), (e.beSpawn = null));\n            t.ccall(\n              \"updateCarModel\",", "            if (null != tmHeld) return (self.TM.fxRecord?.(e.id, tmHeld, !0), tmHeld);\n            null != e.beSpawn &&\n              (self.TM.cpSpawn(e.id, t.HEAPU8, e.beSpawn, (n) => t.ccall(\"malloc\", \"number\", [\"number\"], [n])),\n              (e.beHold = e.beSpawn.hold > 0 && self.TM.cpHold ? { sp: e.beSpawn, left: e.beSpawn.hold } : null),\n              (e.beSpawn = null));\n            // Get ready: the car is held where it spawned and the clock stands still.\n            if (null != e.beHold) {\n              const go = --e.beHold.left <= 0;\n              self.TM.cpHold(e.id, t.HEAPU8, e.beHold.sp, go);\n              go ? (e.beHold = null) : e.frames--;\n            }\n            t.ccall(\n              \"updateCarModel\","],
     ["test from checkpoint v2: // Keys pressed while held are stamped with frames the clock", "                if (t.hasStarted && t.frames < Qa.maxFrames && !t.isPaused)\n                  if (null != t.userControls) {\n                    for (; t.userControls.buffer.length > 0 && t.userControls.buffer[0].frame <= t.frames;) {\n                      const e = t.userControls.buffer.shift();\n                      null != e &&", "                if (t.hasStarted && t.frames < Qa.maxFrames && !t.isPaused)\n                  if (null != t.userControls) {\n                    // Keys pressed while held are stamped with frames the clock hasn't reached: they count at once.\n                    for (; t.userControls.buffer.length > 0 && (t.userControls.buffer[0].frame <= t.frames || null != t.beHold);) {\n                      const e = t.userControls.buffer.shift();\n                      null != e &&"],
+    // Checkpoint colours (tm_runtime.js cpSlots): a checkpoint in one of them is a known colour here too.
+    ["checkpoint colours: part slots", "(this.colors = s),", "(this.colors = self.TM.cpSlots(s, null != a && 0 == a.type)),"],
   ]);
   // The enum IIFE runs at the top of the bundle, so the table has to be there before anything else.
   const p = path.join(to, file);

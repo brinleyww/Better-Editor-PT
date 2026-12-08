@@ -905,3 +905,105 @@ self.TM.hud = (() => {
     },
   };
 })();
+
+// Checkpoint numbers while driving: the editor's white number in every checkpoint (112.bundle.js labels, one per joined
+// checkpoint) also in races, Tests and replays when the setting is on. The race and replay sessions call show(scene)
+// with the track scene once its meshes are built (main.bundle.js __beCpKit gives the scene and the three.js classes);
+// a scene that loads another track takes its numbers down. The setting is the editor's toggle, kept in localStorage
+// be_cp_numbers ("1" on); Not So Weekly Shorts writes it from its own setting (nsws_prefs.js) and hears of changes
+// made in its editor (nsws_bridge.js, __beCpNumsChanged).
+self.TM.cpNums = (() => {
+  const KEY = 'be_cp_numbers';
+  let on = false;
+  try {
+    on = localStorage.getItem(KEY) == '1';
+  } catch {}
+  const shown = new Map(); // track scene -> its meshes
+  const looks = new Map(); // text -> { tex, w } for the scene's three.js
+  // The number drawn on a canvas in the game's font: 4 units tall like the editor's (font size 4), baseline at y 0.
+  const PX = 64; // canvas pixels per unit
+  function look(K, text) {
+    let l = looks.get(text);
+    if (l && l.K == K.THREE.Texture) return l;
+    const c = document.createElement('canvas'),
+      g = c.getContext('2d'),
+      font = 'bold ' + 4 * PX + 'px ForcedSquare, Arial, sans-serif';
+    g.font = font;
+    const w = Math.ceil(g.measureText(text).width) + PX;
+    c.width = w;
+    c.height = 5 * PX;
+    g.font = font;
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    g.fillText(text, w / 2, 4 * PX);
+    const tex = new K.THREE.Texture(c);
+    tex.needsUpdate = true;
+    l = { K: K.THREE.Texture, tex, w: w / PX, h: 5, base: 4 };
+    looks.set(text, l);
+    return l;
+  }
+  function hide(track) {
+    const list = shown.get(track);
+    if (!list) return;
+    shown.delete(track);
+    for (const m of list) {
+      m.parent?.remove(m);
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+  }
+  function show(track) {
+    hide(track);
+    const K = track?.__beCpKit?.();
+    if (!K || typeof document == 'undefined') return;
+    let cps;
+    try {
+      cps = track.getCheckpoints();
+    } catch (err) {
+      console.warn('Checkpoint numbers:', err);
+      return;
+    }
+    const T = K.THREE,
+      list = [],
+      flip = new T.Quaternion().setFromEuler(new T.Euler(0, Math.PI, 0));
+    for (const n of TM.joinLabels?.(cps) ?? cps) {
+      const q = K.quat(n.rotation, n.rotationAxis),
+        p = new T.Vector3(...n.detector.center).add(new T.Vector3(0, -1.3, 0)).applyQuaternion(q);
+      p.add(new T.Vector3(n.x * K.partSize, n.y * K.partSize, n.z * K.partSize));
+      const l = look(K, String(n.checkpointOrder + 1));
+      for (const back of [false, true]) {
+        const geo = new T.PlaneGeometry(l.w, l.h);
+        // The canvas's baseline sits on the label's point, as the editor's text does.
+        geo.translate(0, l.h / 2 - (l.h - l.base), 0);
+        const m = new T.Mesh(geo, new T.MeshBasicMaterial({ map: l.tex, transparent: true, alphaTest: 0.5, depthWrite: false, toneMapped: false }));
+        m.position.copy(p);
+        m.quaternion.copy(q);
+        back && m.quaternion.multiply(flip);
+        m.visible = on;
+        m.renderOrder = 5;
+        m.name = 'be-cp-number';
+        K.scene.add(m);
+        list.push(m);
+      }
+    }
+    shown.set(track, list);
+  }
+  // quiet: the change came from Not So Weekly Shorts itself, so it isn't told back.
+  function set(v, quiet = false) {
+    on = !!v;
+    try {
+      localStorage.setItem(KEY, on ? '1' : '0');
+    } catch {}
+    for (const list of shown.values()) for (const m of list) m.visible = on;
+    quiet || self.__beCpNumsChanged?.(on);
+    self.__beCpNumsShow?.();
+  }
+  return {
+    on: () => on,
+    set,
+    show,
+    hide,
+    hideAll: () => [...shown.keys()].forEach(hide),
+  };
+})();

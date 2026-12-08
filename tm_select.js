@@ -191,6 +191,37 @@
     cands = [];
     redraw();
   }
+  // A new colour for the selection. A joined checkpoint is one checkpoint, so every piece of it takes the colour (one
+  // undo step); a piece that doesn't have the colour keeps its own.
+  function recolour(c) {
+    if (!sel || sel.color == c) return;
+    if (!joinOf(sel)) return change({ color: c });
+    if (self.__beCupLock?.refuse(idOf(sel))) return;
+    const all = placed()
+        .filter((p) => joinOf(p))
+        .map((p) => ({ ...desc(p), ref: p })),
+      start = all.find((q) => q.ref === sel);
+    if (!start) return;
+    const group = self.TM.joinGroup(all, start, !0).filter((q) => q.color != c && (0 == c || q.ref.trackPartData.colors.has(c))),
+      sc = E().scene(),
+      at = desc(sel),
+      removed = [],
+      added = [];
+    for (const q of group) {
+      const r = removeExact(q.ref);
+      if (!r) continue;
+      const n = { ...r, color: c };
+      sc.setPart(n.x, n.y, n.z, n.id, n.rotation, n.rotationAxis, n.color, n.checkpointOrder, n.startOrder);
+      removed.push(r);
+      added.push(n);
+    }
+    if (!added.length) return;
+    sel = placed().find((p) => idOf(p) == at.id && p.x == at.x && p.y == at.y && p.z == at.z && p.rotation == at.rotation && p.rotationAxis == at.rotationAxis) ?? null;
+    api().sound();
+    E().commit(removed, added);
+    cands = [];
+    redraw();
+  }
   function remove() {
     if (!sel) return;
     const r = removeExact(sel);
@@ -259,7 +290,7 @@
       // Every column up to one above the top of the highest, so the checkpoint stays square.
       for (let h = t.h + 1; h <= top + 1; h++) {
         const k = h - t.h,
-          n = { id, x: t.x + J.u[0] * k, y: t.y + J.u[1] * k, z: t.z + J.u[2] * k, rotation: t.rotation, rotationAxis: t.rotationAxis, color: 0, checkpointOrder: sel.checkpointOrder, startOrder: null };
+          n = { id, x: t.x + J.u[0] * k, y: t.y + J.u[1] * k, z: t.z + J.u[2] * k, rotation: t.rotation, rotationAxis: t.rotationAxis, color: E().types().getPart(id).colors.has(t.color) ? t.color : 0, checkpointOrder: sel.checkpointOrder, startOrder: null };
         sc.setPart(n.x, n.y, n.z, n.id, n.rotation, n.rotationAxis, n.color, n.checkpointOrder, n.startOrder);
         added.push(n);
       }
@@ -447,13 +478,19 @@
     if (ui.colorsOf === key) return;
     ui.colorsOf = key;
     ui.colors.innerHTML = '';
-    const colours = [...sel.trackPartData.colors.keys()];
+    // Checkpoints also have the checkpoint colours (tm_runtime.js cpSlots), shown as a gate in that colour; their
+    // Winter and Desert versions are the track's business, not a choice.
+    const colours = [...sel.trackPartData.colors.keys()].filter((c) => !self.TM.cpHidden?.(c));
     if (colours.length <= 1) return;
     for (const c of [0, ...colours]) {
-      const b = button(ui.colors, '<img>', 0 == c ? 'Default colour' : 'Colour', () => sel && sel.color != c && change({ color: c }));
+      const b = button(ui.colors, '<img>', 0 == c ? 'Default colour' : (self.TM.cpName?.(c) ?? 'Colour'), () => recolour(c));
       c == sel.color && b.classList.add('selected');
       const im = b.firstChild,
         k = id + '|' + c;
+      if (self.TM.isCpColor?.(c)) {
+        im.src = self.TM.cpIcon(c);
+        continue;
+      }
       thumbs.has(k)
         ? (im.src = thumbs.get(k))
         : api()

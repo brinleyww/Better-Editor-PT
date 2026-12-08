@@ -638,7 +638,11 @@
             out.push([s.names[p[0]], p[0] === "ScreenPixelDensity" && low ? "false" : p[1]]);
         }
         if (out.length) s.manager.updateSettings(out);
+        const cpNums = list.find((p) => Array.isArray(p) && p[0] === "CheckpointNumbers");
+        if (cpNums) self.TM?.cpNums?.set(cpNums[1] === "true", true);
     }
+    // The editor's Checkpoint numbers toggle changes NSWS's setting, which races there use.
+    self.__beCpNumsChanged = (on) => post({ type: "cpNumbers", on: !!on });
 
     // The asset library (tm_assets.js) reads, likes and publishes through NSWS, with the player's NSWS account; the token
     // stays on the NSWS page. Only a page that said it answers these (hello assets: 1) gets them.

@@ -1,5 +1,14 @@
 [
     {
+        "id": 48,
+        "version": "35.34",
+        "changes": [
+            "Checkpoint colours: pick blue, cyan, green, lime, orange, purple, pink or white for any checkpoint, from the block menu or the Select tool. Saved in the track code",
+            "A joined checkpoint takes the new colour on every piece",
+            "Checkpoint numbers while driving: the 123 button in the editor's side bar shows each checkpoint's number in Test drives and in Not So Weekly Shorts races"
+        ]
+    },
+    {
         "id": 47,
         "version": "35.33",
         "changes": [

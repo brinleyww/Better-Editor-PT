@@ -56,6 +56,11 @@
     try {
         localStorage.setItem("be_grass_tufts", (tufts ? tufts[1] === "true" : !low) ? "1" : "0");
     } catch {}
+    // NSWS's Checkpoint numbers (tm_hud.js cpNums reads it): the editor's toggle is the same setting.
+    const cpNums = pairs(prefs.settings).find((p) => p[0] === "CheckpointNumbers");
+    try {
+        if (cpNums) localStorage.setItem("be_cp_numbers", cpNums[1] === "true" ? "1" : "0");
+    } catch {}
     // NSWS's Water quality (tm_runtime.js reads it); settings saved before that setting: Low on Low performance mode.
     const water = pairs(prefs.settings).find((p) => p[0] === "WaterQuality");
     try {
