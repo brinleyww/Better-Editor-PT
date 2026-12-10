@@ -131,7 +131,7 @@ Trackmania 2020 keeps its car and surface tunings in encrypted packs, so every n
 
 ### Fine grid
 
-The grid button (bottom left) now has three steps: large (a whole block), small (a quarter of a block, 5 units) and fine (half of the small step, 2.5 units). On the fine grid our blocks move in 2.5-unit steps, sideways and in height (the height buttons and keys go up and down by half a layer). Stock blocks and gates (start, checkpoints, finish, effect gates) keep to the small grid even then, because the physics engine only takes them at whole steps. A track with blocks on the fine grid exports as a normal `PolyTrackBE1…` code with a flag for half steps (see [docs/TRACK_CODE_FORMAT.md](docs/TRACK_CODE_FORMAT.md)).
+The grid button (bottom left) now has three steps: large (a whole block), small (a quarter of a block, 5 units) and fine (half of the small step, 2.5 units). On the fine grid our blocks move in 2.5-unit steps, sideways and in height (the height buttons and keys go up and down by half a layer). Stock blocks and gates (start, checkpoints, finish, effect gates) keep to the small grid even then, because the physics engine only takes them at whole steps. The cut and copy box goes fine too: its cells are 2.5 units, sideways and in height (half a layer tall), and it starts on the cell under the cursor; it takes a block when something you can see of it is in the box, so the air beside or over a block takes nothing. A track with blocks on the fine grid exports as a normal `PolyTrackBE1…` code with a flag for half steps (see [docs/TRACK_CODE_FORMAT.md](docs/TRACK_CODE_FORMAT.md)).
 
 ### Select
 
@@ -262,8 +262,8 @@ importScripts("tm_parts.js", "tm_runtime.js");
 | `fromSave(str, ctx)`, `fromExport(str, ctx)` | Read BE1 codes. Return `null` for anything else, so the stock readers can run next. |
 | `SAVE_PREFIX`, `EXPORT_PREFIX`, `extTrackIds` | Format prefixes; ids of tracks that must not be uploaded. |
 | `HALF_STEPS`, `halfSteps(track)`, `fineOk(id)` | The fine grid: the byte widths flag for half-step positions, whether a track has any part off whole steps, and whether a part may be placed there (ours and not a gate). |
-| `cellsOf(v)`, `tileCells(x, y, z)`, `tileKeys(x, y, z)`, `tileInBox(...)` | The whole tile cells a (possibly half-step) tile covers, for the editor's part grid. |
-| `partInBox(part, x0, y0, z0, x1, y1, z1)`, `shapeTris(entry)` | Cut and copy: whether a box of tiles (ends included) takes a placed part, by what is drawn of it rather than its tile cells (the empty inside of a corner or the air over a slope takes nothing); and what is drawn of a part, 9 floats a triangle in its own frame. |
+| `cellsOf(v)`, `tileCells(x, y, z)`, `tileKeys(x, y, z)`, `tileInBox(...)` | The whole tile cells a (possibly half-step) tile covers, for the editor's part grid, and whether a tile overlaps a box of cells (last argument the cell size: 1, or 0.5 for the fine grid's cut and copy box). |
+| `partInBox(part, x0, y0, z0, x1, y1, z1, cell)`, `shapeTris(entry)` | Cut and copy: whether a box (first and last cell, both included, cells `cell` tiles wide: 1, or 0.5 on the fine grid) takes a placed part, by what is drawn of it rather than its tile cells (the empty inside of a corner or the air over a slope takes nothing; drawing past a block's own cells, like a slope fill's, counts); and what is drawn of a part, 9 floats a triangle in its own frame. |
 | `surfaces` | Grip, launch, bounce and drag per surface. Tune here. |
 | `zones(track)`, `surfaceIndex(track)`, `surfaceAt(index, x, y, z)` | A track's effect and gate zones, and the surface at a point. The page uses them for water and vehicles. |
 | `fxTouch(zone, x, y, z, qx, qy, qz, qw)` | Whether a car at that position and quaternion touches an effect zone (its hull with its wheels, `FX_BOX`): the first-touch test the physics fires effects on, shared with the page's banner and wheel looks. |

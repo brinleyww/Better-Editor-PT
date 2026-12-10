@@ -1,7 +1,8 @@
-// Cut, copy and paste on the fine grid: the selection corners move in half steps, a paste of parts that may sit on half
-// steps (TM.fineOk) moves in half steps and up by half steps, a paste holding a stock part stays on whole steps, a cut
-// removes what its half-step box overlaps, and the small grid still uses whole corners. The block is a corner wall drawn
-// only in the far corner of its one cell (+x, +z), and a box takes what is drawn (TM.partInBox), so the boxes reach there.
+// Cut, copy and paste on the fine grid: the selection box is made of half-tile cells (sideways and in height) and its
+// corner is the cell under the cursor, a paste of parts that may sit on half steps (TM.fineOk) moves in half steps and up
+// by half steps, a paste holding a stock part stays on whole steps, a cut removes what is drawn in its box, and the small
+// and large grids keep their whole boxes. The block is a corner wall drawn only in the far corner of its one cell (+x, +z),
+// and a box takes what is drawn (TM.partInBox), so the boxes reach there. Cursor spots are inside cells, never on a line.
 // node tools/test/server.js 8123 & node tools/test/fine_copy.mjs   (TMPORT: the site's port, CDPPORT: Chrome's)
 import { openEditor, T } from './lib.mjs';
 // The editor camera and scene for projecting tiles to the screen (tm_tools.js gets them when the editor opens).
@@ -53,16 +54,22 @@ const gridImg = () => c.evaluate(`[...document.querySelectorAll('img')].find(i=>
 const grid = async (want) => { for (let i = 0; i < 3 && (await gridImg()) != want; i++) { await c.evaluate(`[...document.querySelectorAll('img')].find(i=>/grid_(large|small|fine)/.test(i.src)).closest('button').click()`); await c.sleep(300); } return gridImg(); };
 
 check('fine grid on', (await grid('grid_fine')) == 'grid_fine');
-// Copy with half-step corners: the box starts at the first corner, a half step off the whole grid.
+// Copy: the box is the half-tile cell under the cursor, half a tile tall.
 await key('KeyC', 'c', true);
-await move(0.5, 0, 0.5);
+// (The block at (0.5, y, 0.5) is drawn at x and z 2.3 to 2.5, the raised one at z 4.3 to 4.5.)
+await move(2.25, 0, 2.25);
 const b0 = await box();
-check('copy corner on a half step', b0 && b0[0] == 1 && b0[2] == 1, b0);
-await click(0.5, 0, 0.5);
-await move(2, 0, 4);
+check('copy box is the half cell under the cursor', b0 && b0.join() == '2.25,0.25,2.25,0.5,0.5,0.5', b0);
+await move(2.1, 0, 2.4);
+check('same cell anywhere inside it', (await box())?.join() == b0?.join(), await box());
+await click(2.25, 0, 2.25);
+// the second corner half a tile up (C raises the editing height by half a tile on the fine grid)
+await key('KeyC', 'c');
+await move(2.25, 0.5, 4.25);
 const b1 = await box();
-check('copy box from half to whole corner', b1 && b1[3] == 2.5 && b1[5] == 4.5, b1);
-await click(2, 0, 4);
+check('copy box from cell to cell, two half cells tall', b1 && b1.join() == '2.25,0.5,3.25,0.5,1,2.5', b1);
+await click(2.4, 0.5, 4.4);
+await key('KeyZ', 'z');
 const clip = await c.evaluate(`self.__beAssetEditor.clipboard()?.parts.map(p=>[p.id,p.offset.x,p.offset.y,p.offset.z])`);
 check('copied the two half-step blocks in the box', clip && clip.length == 2, clip);
 // Paste at a half step, raised by half a step.
@@ -78,7 +85,7 @@ await key('Escape', 'Escape');
 await key('KeyZ', 'z');
 // A copy holding a stock part pastes on whole steps only.
 await key('KeyC', 'c', true);
-await click(1.5, 0, -1); await click(10.5, 0, 1);
+await click(1.6, 0, -0.9); await click(10.6, 0, 1.1);
 const clip2 = await c.evaluate(`self.__beAssetEditor.clipboard()?.parts.map(p=>[p.id,p.offset.x,p.offset.y,p.offset.z])`);
 check('copied stock part with ours', clip2 && clip2.some((p) => p[0] < 1000), clip2);
 const before2 = await parts();
@@ -87,12 +94,17 @@ const added2 = (await parts()).filter((p) => !before2.some((q) => q.join() == p.
 const stock = added2.find((p) => p[0] < 1000);
 check('stock paste stays whole', stock && Number.isInteger(stock[1]) && Number.isInteger(stock[2]) && Number.isInteger(stock[3]), added2);
 await key('Escape', 'Escape');
-// Cut a box around the raised block at (0.5, 0.5, 2.5) only.
+// Cut a box around the raised block at (0.5, 0.5, 2.5) only, at its height.
 const before3 = await parts();
+await key('KeyC', 'c');
+// the half cell beside its wall: nothing
 await key("KeyX", "x", true);
-
+await click(1.6, 0.5, 4.1); await click(1.9, 0.5, 4.4);
+check('cut beside the wall takes nothing', (await parts()).length == before3.length, await parts());
+await key("KeyX", "x", true);
 // Two different pixels: a second click on the same pixel is taken as a double click.
-await click(0.5, 0.5, 2.5); await click(2, 0.5, 4);
+await click(2.1, 0.5, 4.1); await click(2.4, 0.5, 4.4);
+await key('KeyZ', 'z');
 const after3 = await parts();
 const cut = before3.filter((p) => !after3.some((q) => q.join() == p.join()));
 check('cut takes the raised half-step block only', cut.length == 1 && cut[0][1] == 0.5 && cut[0][2] == 0.5 && cut[0][3] == 2.5, cut);
@@ -102,7 +114,13 @@ check('small grid', (await grid('grid_small')) == 'grid_small');
 await key('KeyC', 'c', true);
 await move(0.6, 0, 0.6);
 const b2 = await box();
-check('small grid corner whole', b2 && Number.isInteger(b2[0] - 0.5) && Number.isInteger(b2[2] - 0.5), b2);
+check('small grid box whole', b2 && Number.isInteger(b2[0] - 0.5) && Number.isInteger(b2[2] - 0.5) && b2.slice(3).join() == '1,1,1', b2);
+await key('Escape', 'Escape');
+check('large grid', (await grid('grid_large')) == 'grid_large');
+await key('KeyC', 'c', true);
+await move(0.6, 0, 0.6);
+const b3 = await box();
+check('large grid box four tiles wide', b3 && b3.slice(3).join() == '4,1,4', b3);
 await key('Escape', 'Escape');
 await c.shot(T + 'fine_copy.png');
 const errs = c.logs.filter((l) => /EXC|error/i.test(l) && !/Failed to connect|NETFAIL|favicon/.test(l)).slice(0, 8);

@@ -1474,24 +1474,32 @@ self.TM = (() => {
   // The whole tile cells a coordinate's tile covers: its own, or the two a half step straddles.
   const cellsOf = (v) => (Number.isInteger(v) ? [v] : [Math.floor(v), Math.floor(v) + 1]);
   // The editor's part grid ("x|y|z" keys of whole cells): the cells a tile at (x, y, z) covers, as triples or keys, and
-  // whether the tile overlaps a box of tiles (both ends included; the cut and copy corners may be half steps on the fine
-  // grid). For a box of whole cells that is the same as any of its cells being inside.
+  // whether the tile overlaps a box of tiles. The box's corners are its first and last cells, both included, and its
+  // cells are `cell` tiles wide: 1, or 0.5 for the cut and copy box on the fine grid (corners on half steps). For a box
+  // of whole cells that is the same as any of its cells being inside.
   function tileCells(x, y, z) {
     const out = [];
     for (const a of cellsOf(x)) for (const b of cellsOf(y)) for (const c of cellsOf(z)) out.push([a, b, c]);
     return out;
   }
   const tileKeys = (x, y, z) => tileCells(x, y, z).map(([a, b, c]) => a + '|' + b + '|' + c);
-  const spans = (v, lo, hi) => v < hi + 1 && v + 1 > lo;
-  const tileInBox = (x, y, z, x0, y0, z0, x1, y1, z1) => spans(x, x0, x1) && spans(y, y0, y1) && spans(z, z0, z1);
+  const spans = (v, lo, hi, cell = 1) => v < hi + cell && v + 1 > lo;
+  const tileInBox = (x, y, z, x0, y0, z0, x1, y1, z1, cell = 1) =>
+    spans(x, x0, x1, cell) && spans(y, y0, y1, cell) && spans(z, z0, z1, cell);
 
   // ---- cut and copy by shape ------------------------------------------------------------------------------------------
-  // The copy and cut box (tile corners as tileInBox) takes a part when what is drawn of it reaches into the box, not when
-  // one of its tile cells does: the empty inside of a turn or the air over a slope takes nothing. A part is drawn inside
-  // its own cells, so only the cells that overlap the box are looked in, and the next block's side lying on the box's edge
-  // never counts. A triangle counts when it goes into a cell's share of the box, or lies flat on one of that share's faces
-  // over some area (a road's deck on the box's floor); one that only meets a face along an edge or at a corner doesn't.
-  const SEL_EPS = 0.01;
+  // The copy and cut box (corners and cell size as tileInBox) takes a part when what is drawn of it reaches into the box,
+  // not when one of its tile cells does: the empty inside of a turn or the air over a slope takes nothing. A triangle
+  // counts when it goes into the box anywhere, in the part's own cells or out of them (slope fills, slope pillars and
+  // finish boxes are drawn past their cells, and a curve's edge cuts the corners of cells next to its own by up to 0.3);
+  // out of them it must go in by more than SEL_OUT, so a sliver too thin to see doesn't take it. A triangle lying flat on
+  // a face of the box over some area counts only where that face is in one of the part's own cells: on the cell's own
+  // edge always (a road's deck on the box's floor, a wall drawn on the far side of its cell), and where a half-tile box
+  // cuts through the cell only when the triangle faces out of the box, its solid inside (so the air over a half-height
+  // block or beside a wall takes nothing). The next block's side on the box's edge never counts, and a triangle that only
+  // meets a face along an edge or at a corner doesn't.
+  const SEL_EPS = 0.01,
+    SEL_OUT = 0.1;
   // What is drawn of a part, 9 floats a triangle in its own frame: a stock part's merged models (its store entry keeps
   // them as physicsShapeVertices), a new block's render meshes (tufts are only drawn on top, so left out). null while a
   // new block's bytes are not here.
@@ -1551,10 +1559,12 @@ self.TM = (() => {
       }
     return true;
   }
-  // Does world triangle T reach into region [lo, hi] (world units), as the section's comment says?
+  // Does world triangle T reach into region [lo, hi] (world units), a cell's share of the box, as the section's comment
+  // says? own: per face (2 * axis + 0 low, 1 high), whether it is the cell's own edge or a cut through it; sg: -1 when the
+  // part's matrix mirrors it (its triangles then face the other way, as three.js draws them).
   const SC = [0, 0, 0],
     SH = [0, 0, 0];
-  function triInRegion(T, lo, hi) {
+  function triInRegion(T, lo, hi, own, sg) {
     const e = SEL_EPS;
     for (let d = 0; d < 3; d++) {
       SC[d] = (lo[d] + hi[d]) / 2;
@@ -1563,8 +1573,16 @@ self.TM = (() => {
     if (triHitsBox(T, SC, SH)) return true;
     // flat on a face: within e of its plane at all three corners, and over its inside (pulled in by e) the other two ways
     for (let d = 0; d < 3; d++)
-      for (const at of [lo[d], hi[d]]) {
+      for (let s = 0; s < 2; s++) {
+        const at = s ? hi[d] : lo[d];
         if (Math.abs(T[d] - at) >= e || Math.abs(T[3 + d] - at) >= e || Math.abs(T[6 + d] - at) >= e) continue;
+        if (!own[2 * d + s]) {
+          // its normal along d (the triangle's corners in order, as drawn: it is seen from the side it points to)
+          const a = (d + 1) % 3,
+            b = (d + 2) % 3,
+            n = sg * ((T[3 + a] - T[a]) * (T[6 + b] - T[b]) - (T[3 + b] - T[b]) * (T[6 + a] - T[a]));
+          if (s ? n <= 0 : n >= 0) continue;
+        }
         const c = SC[d],
           h = SH[d];
         SC[d] = at;
@@ -1576,36 +1594,77 @@ self.TM = (() => {
       }
     return false;
   }
-  // q: a placed part of the editor's track (main.bundle.js getPartsWithin and deletePartsWithin); the box's corners are
-  // tiles, both ends included.
-  const SEL_T = new Float64Array(9);
-  function partInBox(q, x0, y0, z0, x1, y1, z1) {
-    const regions = [];
+  // What is drawn of a part fits in this box in its own frame (min xyz, max xyz), worked out once per shape.
+  const selBounds = new WeakMap();
+  function shapeBounds(S) {
+    let B = selBounds.get(S);
+    if (B) return B;
+    B = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let i = 0; i + 3 <= S.length; i += 3)
+      for (let d = 0; d < 3; d++) {
+        if (S[i + d] < B[d]) B[d] = S[i + d];
+        if (S[i + d] > B[3 + d]) B[3 + d] = S[i + d];
+      }
+    selBounds.set(S, B);
+    return B;
+  }
+  // Does shape S placed by matrix M (column-major) come within SEL_EPS of the world box [lo, hi]? Its bounds' corners.
+  function boundsMeet(S, M, lo, hi) {
+    const B = shapeBounds(S),
+      wlo = [Infinity, Infinity, Infinity],
+      whi = [-Infinity, -Infinity, -Infinity];
+    for (let k = 0; k < 8; k++) {
+      const x = B[k & 1 ? 3 : 0],
+        y = B[k & 2 ? 4 : 1],
+        z = B[k & 4 ? 5 : 2];
+      for (let d = 0; d < 3; d++) {
+        const v = M[d] * x + M[4 + d] * y + M[8 + d] * z + M[12 + d];
+        if (v < wlo[d]) wlo[d] = v;
+        if (v > whi[d]) whi[d] = v;
+      }
+    }
+    for (let d = 0; d < 3; d++) if (whi[d] < lo[d] - SEL_EPS || wlo[d] > hi[d] + SEL_EPS) return false;
+    return true;
+  }
+  // q: a placed part of the editor's track (main.bundle.js getPartsWithin and deletePartsWithin); the box's corners and
+  // cell size as tileInBox.
+  const SEL_T = new Float64Array(9),
+    BC = [0, 0, 0],
+    BH = [0, 0, 0];
+  function partInBox(q, x0, y0, z0, x1, y1, z1, cell = 1) {
+    const B0 = [x0, y0, z0],
+      B1 = [x1 + cell, y1 + cell, z1 + cell],
+      regions = [];
     let whole = true;
     q.trackPartData.configuration.tiles.rotated(q.rotation, q.rotationAxis).forEach((i, j, k) => {
-      const x = q.x + i,
-        y = q.y + j,
-        z = q.z + k;
-      if (!tileInBox(x, y, z, x0, y0, z0, x1, y1, z1)) return void (whole = false);
-      const lo = [Math.max(x, x0), Math.max(y, y0), Math.max(z, z0)],
-        hi = [Math.min(x + 1, x1 + 1), Math.min(y + 1, y1 + 1), Math.min(z + 1, z1 + 1)];
-      if (hi[0] - lo[0] < 1 || hi[1] - lo[1] < 1 || hi[2] - lo[2] < 1) whole = false;
-      regions.push([lo.map((v) => v * 5), hi.map((v) => v * 5)]);
-    });
-    if (!regions.length) return false;
-    // every cell inside the box: so is everything drawn
-    if (whole) return true;
-    const S = selTris(q.trackPartData);
-    if (!S) return true;
-    const lo = [Infinity, Infinity, Infinity],
-      hi = [-Infinity, -Infinity, -Infinity];
-    for (const [a, b] of regions)
+      const c = [q.x + i, q.y + j, q.z + k];
+      if (!tileInBox(c[0], c[1], c[2], x0, y0, z0, x1, y1, z1, cell)) return void (whole = false);
+      const lo = [0, 0, 0],
+        hi = [0, 0, 0],
+        own = [];
       for (let d = 0; d < 3; d++) {
-        lo[d] = Math.min(lo[d], a[d] - SEL_EPS);
-        hi[d] = Math.max(hi[d], b[d] + SEL_EPS);
+        lo[d] = Math.max(c[d], B0[d]);
+        hi[d] = Math.min(c[d] + 1, B1[d]);
+        own.push(lo[d] == c[d], hi[d] == c[d] + 1);
       }
-    const M = q.matrix.elements,
+      if (!own.every(Boolean)) whole = false;
+      regions.push([lo.map((v) => v * 5), hi.map((v) => v * 5), own]);
+    });
+    // every cell inside the box: so is everything drawn
+    if (whole && regions.length) return true;
+    const S = selTris(q.trackPartData);
+    if (!S) return regions.length > 0;
+    const lo = B0.map((v) => v * 5),
+      hi = B1.map((v) => v * 5),
+      M = q.matrix.elements,
       T = SEL_T;
+    if (!boundsMeet(S, M, lo, hi)) return false;
+    const sg =
+      M[0] * (M[5] * M[10] - M[6] * M[9]) - M[4] * (M[1] * M[10] - M[2] * M[9]) + M[8] * (M[1] * M[6] - M[2] * M[5]) < 0 ? -1 : 1;
+    for (let d = 0; d < 3; d++) {
+      BC[d] = (lo[d] + hi[d]) / 2;
+      BH[d] = (hi[d] - lo[d]) / 2 - SEL_OUT;
+    }
     for (let t = 0; t + 9 <= S.length; t += 9) {
       for (let v = 0; v < 9; v += 3) {
         const x = S[t + v],
@@ -1616,7 +1675,8 @@ self.TM = (() => {
         T[v + 2] = M[2] * x + M[6] * y + M[10] * z + M[14];
       }
       if (!near(T, lo, hi)) continue;
-      for (const [a, b] of regions) if (near(T, a, b) && triInRegion(T, a, b)) return true;
+      if (triHitsBox(T, BC, BH)) return true;
+      for (const [a, b, own] of regions) if (near(T, a, b) && triInRegion(T, a, b, own, sg)) return true;
     }
     return false;
   }

@@ -27102,10 +27102,10 @@
               (e.dispose(), (0, v.gn)(this, r, "f").scene.remove(e));
             (0, v.gn)(this, p, "f").length = 0;
           }
-          getPartsWithin(e, t, n, i, r, a) {
+          getPartsWithin(e, t, n, i, r, a, beCell) {
             return (0, v.gn)(this, l, "f")
               .filter((s) =>
-                self.TM.partInBox(s, e, t, n, i, r, a),
+                self.TM.partInBox(s, e, t, n, i, r, a, beCell),
               )
               .map((e) => ({
                 id: e.trackPartData.configuration.id,
@@ -27200,11 +27200,11 @@
               }
             return r;
           }
-          deletePartsWithin(e, t, n, r, a, s) {
+          deletePartsWithin(e, t, n, r, a, s, beCell) {
             const o = [];
             for (let c = 0; c < (0, v.gn)(this, l, "f").length; ++c) {
               const h = (0, v.gn)(this, l, "f")[c];
-              self.TM.partInBox(h, e, t, n, r, a, s) &&
+              self.TM.partInBox(h, e, t, n, r, a, s, beCell) &&
                 (o.push({
                   id: h.trackPartData.configuration.id,
                   x: h.x,

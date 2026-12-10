@@ -1,5 +1,13 @@
 [
     {
+        "id": 50,
+        "version": "35.36",
+        "changes": [
+            "On the smallest grid the cut and copy box uses the smallest cells too (half a small-grid square wide and half a layer tall), starting on the cell under your cursor",
+            "Cut and copy take exactly what you can see in the box on every grid: the air beside or over a block takes nothing, and the parts of slope fills, slope pillars and finish boxes that reach past their grid cells can be selected"
+        ]
+    },
+    {
         "id": 49,
         "version": "35.35",
         "changes": [

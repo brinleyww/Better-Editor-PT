@@ -1446,9 +1446,10 @@
                 h = Math.max(e.y, t.y),
                 l = Math.max(e.z + n, t.z + n);
               let c;
-              c = (0, i.gn)(this, dn, "f") ? 4 : 1;
+              const beC = self.__beGridFine && !self.__beAreaPicking ? 0.5 : 1;
+              c = (0, i.gn)(this, dn, "f") ? 4 : beC;
               const d = (r - s + c) * W.A.partSize,
-                g = (h - o + 1) * W.A.partSize,
+                g = (h - o + beC) * W.A.partSize,
                 f = (l - a + c) * W.A.partSize;
               let p, u;
               if ((0, i.gn)(this, An, "f")) ((p = 65280), (u = 21760));
@@ -1526,7 +1527,7 @@
                   (0, i.gn)(this, Pn, "f").outline.material.color.setHex(u));
               ((0, i.gn)(this, Pn, "f").fill.position.set(
                 ((s + r + c) / 2) * W.A.partSize,
-                ((o + h + 1) / 2) * W.A.partSize,
+                ((o + h + beC) / 2) * W.A.partSize,
                 ((a + l + c) / 2) * W.A.partSize,
               ),
                 (0, i.gn)(this, Pn, "f").fill.scale.set(d, g, f),
@@ -1554,10 +1555,11 @@
             n > a && ([n, a] = [a, n]),
             (0, i.gn)(this, dn, "f") && ((t -= 2), (n -= 2), (s += 1), (a += 1)));
           if (self.__beAreaPicking) return void self.__beAreaPicked?.({ x0: t, y0: e, z0: n, x1: s, y1: o, z1: a });
-          const h = (0, i.gn)(this, jt, "f").getPartsWithin(t, e, n, s, o, a);
+          const beC = self.__beGridFine && !(0, i.gn)(this, dn, "f") ? 0.5 : 1,
+            h = (0, i.gn)(this, jt, "f").getPartsWithin(t, e, n, s, o, a, beC);
           if (0 == h.length) return void (self.__beAssetPicking && self.__beAssetPicked(null));
           if (r) {
-            const r = (0, i.gn)(this, jt, "f").deletePartsWithin(t, e, n, s, o, a);
+            const r = (0, i.gn)(this, jt, "f").deletePartsWithin(t, e, n, s, o, a, beC);
             (r.length > 0 &&
               ((0, i.gn)(this, wn, "f").push({ removed: r, added: [] }),
               ((0, i.gn)(this, bn, "f").length = 0),
@@ -2323,7 +2325,9 @@
                 (0, i.gn)(this, Mn, "f") ||
                 (0, i.gn)(this, An, "f") ||
                 ((0, i.gn)(this, cn, "f") != ht.A.XPositive && (0, i.gn)(this, cn, "f") != ht.A.XNegative)
-                  ? Math.round(t.x / e) * e
+                  ? beF && ((0, i.gn)(this, Mn, "f") || (0, i.gn)(this, An, "f"))
+                    ? Math.floor(2 * t.x) / 2
+                    : Math.round(t.x / e) * e
                   : beF
                     ? Math.round(2 * t.x) / 2
                     : Math.round(t.x)));
@@ -2334,7 +2338,9 @@
                 (0, i.gn)(this, Mn, "f") ||
                 (0, i.gn)(this, An, "f") ||
                 ((0, i.gn)(this, cn, "f") != ht.A.ZPositive && (0, i.gn)(this, cn, "f") != ht.A.ZNegative)
-                  ? Math.round(t.z / e) * e
+                  ? beF && ((0, i.gn)(this, Mn, "f") || (0, i.gn)(this, An, "f"))
+                    ? Math.floor(2 * t.z) / 2
+                    : Math.round(t.z / e) * e
                   : beF
                     ? Math.round(2 * t.z) / 2
                     : Math.round(t.z)),
