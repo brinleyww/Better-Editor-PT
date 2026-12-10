@@ -1,5 +1,13 @@
 [
     {
+        "id": 49,
+        "version": "35.35",
+        "changes": [
+            "Asset library works again after the Not So Weekly Shorts server's address changed"
+        ]
+    }
+,
+    {
         "id": 48,
         "version": "35.34",
         "changes": [
