@@ -94,8 +94,124 @@
   const RECENT_KEY = 'better_editor_recent_parts';
   const RECENT_MAX = 12;
   let thumb = null; // set by the editor: (partId, img) => renders the thumbnail for the current environment
+  let editor = null; // set by the editor: { select(id), click() }
   const panels = new Map(); // part-panel element -> its browser state
   const owner = new Map(); // part id -> { state, entry }
+
+  // A grassy scenery rock has a bare twin (its table entry has bo = the grassy one's id), hidden from the menu. The
+  // Scenery browser's grass toggle decides which one a pick places, the menu's thumbnails show that one.
+  const GRASS_KEY = 'better_editor_rock_grass';
+  let grass = (() => {
+    try {
+      return localStorage.getItem(GRASS_KEY) != '0';
+    } catch {
+      return true;
+    }
+  })();
+  let bareOf = null, grassOf = null;
+  const twins = () => {
+    if (bareOf) return;
+    bareOf = new Map();
+    grassOf = new Map();
+    for (const p of self.TM.data.parts) if (p.bo != null) (bareOf.set(p.bo, p.i), grassOf.set(p.i, p.bo));
+  };
+  const asGrassy = (id) => (twins(), grassOf.get(id) ?? id);
+  const wanted = (id) => (twins(), grass ? asGrassy(id) : bareOf.get(id) ?? id);
+  const toggles = [];
+
+  // Random blocks: the dice first in each Scenery section picks one of the section's blocks, and a new one after each
+  // block placed, until another block is picked. picking marks the editor selections that the dice (or the grass
+  // toggle) makes, so they do not end it.
+  let random = null; // { state, dice, label, ids: Set of grassy ids, last }
+  let picking = false;
+  const choose = (id) => {
+    picking = true;
+    try {
+      editor?.select(id);
+    } finally {
+      picking = false;
+    }
+  };
+  const DICE_IMG =
+    'data:image/svg+xml,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g stroke="#241d4a" stroke-width="2.4" stroke-linejoin="round">' +
+        '<path d="M32 8 56 21 32 34 8 21Z" fill="#f6f6f8"/><path d="M8 21 32 34 32 60 8 47Z" fill="#d6d6de"/><path d="M32 34 56 21 56 47 32 60Z" fill="#b7b8c4"/></g>' +
+        '<g fill="#241d4a"><ellipse cx="32" cy="21" rx="4.6" ry="2.6"/><circle cx="15" cy="32.5" r="2.8"/><circle cx="25" cy="48.5" r="2.8"/>' +
+        '<circle cx="38" cy="37.5" r="2.6"/><circle cx="44" cy="41" r="2.6"/><circle cx="50" cy="44.5" r="2.6"/></g></svg>',
+    );
+  const isScenery = (f) => FAMILIES[f] == 'Scenery';
+  function addDice(state, s, part) {
+    const b = document.createElement('button'),
+      img = document.createElement('img');
+    img.src = DICE_IMG;
+    b.appendChild(img);
+    const label = 'Random ' + part.s.toLowerCase();
+    b.title = label + ': a new one after each you place';
+    b.__tm = { dice: true, part: { o: -1 }, label, hay: ('random ' + part.s + ' ' + part.t).toLowerCase() };
+    b.addEventListener('mouseenter', () => (state.name.textContent = b.title));
+    b.addEventListener('mouseleave', () => (state.name.textContent = state.selected?.label ?? ''));
+    b.addEventListener('click', () => {
+      editor?.click();
+      const ids = new Set([...s.grid.children].filter((c) => !c.__tm.dice).map((c) => c.__tm.part.i));
+      if (random?.dice != b) endRandom();
+      random ??= { state, dice: b, label, ids, last: null };
+      random.ids = ids;
+      b.classList.add('selected');
+      pickRandom();
+    });
+    s.grid.insertBefore(b, s.grid.firstChild);
+    s.dice = b;
+  }
+  function pickRandom() {
+    if (!random) return;
+    const l = [...random.ids].filter((id) => id != random.last);
+    const id = l.length ? l[Math.floor(Math.random() * l.length)] : random.last;
+    random.last = id;
+    choose(wanted(id));
+  }
+  function endRandom() {
+    if (!random) return;
+    random.dice.classList.remove('selected');
+    random = null;
+  }
+  let selectedId = null; // the block in hand, as the editor last reported it
+  function grassToggle(head) {
+    const b = document.createElement('button');
+    b.className = 'tm-grass';
+    b.textContent = 'Grass on rocks';
+    b.addEventListener('click', () => {
+      editor?.click();
+      setGrass(!grass);
+    });
+    head.appendChild(b);
+    toggles.push(b);
+    paintToggles();
+  }
+  function paintToggles() {
+    for (const b of toggles) {
+      b.classList.toggle('on', grass);
+      b.title = grass ? 'Rocks, boulders and formations come with grass on top. Click for bare rock.' : 'Rocks, boulders and formations come bare. Click for grass on top.';
+    }
+  }
+  function setGrass(v) {
+    grass = v;
+    try {
+      localStorage.setItem(GRASS_KEY, v ? '1' : '0');
+    } catch {}
+    paintToggles();
+    twins();
+    for (const st of panels.values())
+      for (const e of st.entries)
+        if (bareOf.has(e.part.i)) {
+          e.image.removeAttribute('src');
+          e.image.className = 'loading';
+          seen.unobserve(e.button);
+          seen.observe(e.button);
+        }
+    // The block in hand follows.
+    if (selectedId != null && wanted(selectedId) != selectedId) choose(wanted(selectedId));
+  }
 
   const css = document.createElement('style');
   css.textContent = `
@@ -121,6 +237,12 @@
 .editor-ui > .side > .side-panel .part-panel.tm .tm-grid button { margin: 0; }
 .part-panel.tm .tm-none { padding: 14px 4px; font-size: 18px; color: var(--text-color); opacity: 0.75; }
 .part-panel.tm .tm-group.off, .part-panel.tm .tm-grid button.off, .part-panel.tm .tm-heading.off { display: none; }
+.part-panel.tm .tm-head { position: relative; }
+.editor-ui > .side > .side-panel .part-panel.tm .tm-grass { position: absolute; top: 5px; right: 6px; margin: 0; padding: 2px 8px 2px 6px; font: inherit; font-size: 15px; line-height: 20px;
+  color: var(--text-color); pointer-events: auto; }
+.part-panel.tm .tm-grass::before { content: ''; display: inline-block; width: 13px; height: 13px; margin-right: 6px; vertical-align: -2px; border: 2px solid currentColor; box-sizing: border-box; }
+.editor-ui > .side > .side-panel .part-panel.tm .tm-grass.on { background-color: #2f7a45; }
+.part-panel.tm .tm-grass.on::before { background-color: #9be27a; box-shadow: inset 0 0 0 2px #2f7a45; }
 @media (max-width: 860px) { .editor-ui > .side > .side-panel > .part-panel.tm { width: 292px; } .part-panel.tm .tm-grid { grid-template-columns: repeat(2, 78px); } }
 `;
   document.head.appendChild(css);
@@ -144,7 +266,7 @@
     for (const it of list) {
       if (!it.isIntersecting) continue;
       const img = it.target.querySelector('img');
-      if (img && !img.hasAttribute('src') && thumb) thumb(+it.target.dataset.tm, img);
+      if (img && !img.hasAttribute('src') && thumb) thumb(wanted(+it.target.dataset.tm), img);
     }
   });
 
@@ -176,6 +298,7 @@
     none.style.display = 'none';
     body.append(tabs, list);
     panel.append(head, body);
+    if (isScenery(f)) grassToggle(head);
 
     const state = { f, panel, title, search, name, tabs, list, none, tab: tabList[0], groups: new Map(), tabButtons: new Map(), entries: [], selected: null, recentGroup: null };
 
@@ -316,7 +439,7 @@
           if (orig.getAttribute('src')) copy();
           else {
             orig.addEventListener('load', copy, { once: true });
-            thumb?.(e.part.i, orig);
+            thumb?.(wanted(e.part.i), orig);
           }
         };
         b.appendChild(img);
@@ -360,7 +483,7 @@
       if (orig.getAttribute('src')) img.src = orig.src;
       else {
         img.className = 'loading';
-        thumb?.(id, orig);
+        thumb?.(wanted(id), orig);
         const copy = () => {
           img.src = orig.src;
           img.className = '';
@@ -392,10 +515,17 @@
     setThumbnailRenderer(fn) {
       thumb = fn;
     },
+    setEditor(o) {
+      editor = o;
+    },
     stockPart,
     add(panel, button, image, part) {
-      // A hidden block (part.h) still loads on tracks and the pipette can pick it, but the menu does not offer it.
-      if (part.h) return;
+      // A hidden block (part.h) still loads on tracks and the pipette can pick it, but the menu does not offer it. It
+      // still gets an entry so the editor leaves its thumbnail undrawn and onSelect knows it (a rock's bare twin).
+      if (part.h) {
+        button.__tm = { part, button, image, hidden: true };
+        return;
+      }
       const state = panels.get(panel) ?? build(panel, part.f);
       if (!state.title.textContent) state.title.textContent = SURFACE_NAMES[part.f] + ' blocks';
       const s = group(state, part.t, part.s);
@@ -412,6 +542,7 @@
       const next = part.o == null ? null : [...s.grid.children].find((b) => b.__tm.part.o > part.o);
       s.grid.insertBefore(button, next ?? null);
       s.heading.classList.remove('off'); // a heading made ahead of its blocks was hidden as empty
+      if (isScenery(part.f) && !s.dice && s.grid.children.length >= 2) addDice(state, s, part);
       state.entries.push(entry);
       owner.set(part.i, { state, entry });
       seen.observe(button);
@@ -419,10 +550,22 @@
     },
     // Keeps the visible tab on the selected block, including when the pipette picks one from the track.
     onSelect(part) {
+      if (!picking) endRandom();
+      selectedId = part?.i ?? null;
       if (!part) return;
-      const o = owner.get(part.i);
+      // The grass toggle decides between a rock and its bare twin, however it was picked (a menu click, the pipette).
+      if (!picking && wanted(part.i) != part.i) queueMicrotask(() => selectedId == part.i && choose(wanted(part.i)));
+      const o = owner.get(asGrassy(part.i));
       if (!o) return;
       const { state, entry } = o;
+      if (random) {
+        // The dice stays the selected square; the name says what it picked.
+        entry.button.classList.remove('selected');
+        state.selected = { label: random.label + ': ' + entry.part.l };
+        state.name.textContent = state.selected.label;
+        return;
+      }
+      entry.button.classList.add('selected'); // a bare twin shows as its grassy square
       state.selected = entry;
       state.name.textContent = entry.label;
       const visible = !entry.button.classList.contains('off');
@@ -434,6 +577,9 @@
     },
     // Called when a block is actually placed.
     onPlaced(id) {
+      id = asGrassy(id);
+      // Random: the next block, once this placement is done.
+      if (random?.ids.has(id)) queueMicrotask(pickRandom);
       if (!owner.has(id)) return;
       const l = loadRecent().filter((x) => x != id);
       l.unshift(id);
@@ -444,6 +590,19 @@
         fillRecent(o.state);
         applyFilter(o.state);
       }
+    },
+    // Both blocks come from the same dice: dragging over one tile places once, not again for every new pick.
+    sameKind(a, b) {
+      return !!random && random.ids.has(asGrassy(a)) && random.ids.has(asGrassy(b));
+    },
+    // The Select tool's grass toggle: the other one of a rock and its bare twin (null if it has none).
+    grassTwin(id) {
+      twins();
+      return bareOf.get(id) ?? grassOf.get(id) ?? null;
+    },
+    isBare(id) {
+      twins();
+      return grassOf.has(id);
     },
     // Environment changed: stock code cleared the images, draw whatever is on screen again.
     refresh() {

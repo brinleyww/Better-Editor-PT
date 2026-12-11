@@ -449,10 +449,18 @@
     const spawn = row.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-join' }));
     spawn.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-gap' }));
     const spawnBtn = button(spawn, img('checkpoint') + 'Royale spawn', 'Royale: a reset after this checkpoint number puts the car here (Shift + S)', toggleSpawn);
+    // Scenery rocks only: grass on top, or the bare twin (tm_menu.js).
+    const grass = row.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-join' }));
+    grass.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-gap' }));
+    const grassBtn = button(grass, 'Grass', 'Grass on top of this rock, or bare rock', toggleGrass);
     row.appendChild(Object.assign(document.createElement('span'), { className: 'be-sel-gap' }));
     button(row, img('delete') + 'Delete', 'Delete it (Delete)', remove, 'be-del');
     api().root().appendChild(box);
-    return { box, name: box.querySelector('b'), info: box.querySelector('.be-sel-head > span'), colors: box.children[2], msg: box.children[3], join, spawn, spawnBtn, colorsOf: null };
+    return { box, name: box.querySelector('b'), info: box.querySelector('.be-sel-head > span'), colors: box.children[2], msg: box.children[3], join, spawn, spawnBtn, grass, grassBtn, colorsOf: null };
+  }
+  function toggleGrass() {
+    const t = sel && self.TM.ui?.grassTwin?.(idOf(sel));
+    t != null && change({ id: t });
   }
   function say(t) {
     if (!ui) return;
@@ -472,6 +480,8 @@
     ui.join.hidden = !joinOf(sel);
     ui.spawn.hidden = !(royale() && isGate(sel));
     ui.spawnBtn.classList.toggle('selected', !ui.spawn.hidden && gateGroup(sel, placed()).some((p) => isSpawn(p, E().scene())));
+    ui.grass.hidden = self.TM.ui?.grassTwin?.(id) == null;
+    ui.grassBtn.classList.toggle('selected', !ui.grass.hidden && !self.TM.ui.isBare(id));
     ui.info.textContent = n > 1 && i >= 0 ? i + 1 + ' of ' + n + ' here, click again for the next' : '';
     // Colour choices, as in the block menu: Default (the environment's) and each colour the block has.
     const key = id + '|' + sel.color;

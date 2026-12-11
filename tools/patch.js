@@ -694,6 +694,14 @@ apply('112.bundle.js', [
               Rt(s).then((t) => {
                 ((e.src = t), (e.className = ""));
               }));
+          });
+          // tm_menu.js picks blocks itself: the random dice and the rock grass toggle.
+          self.TM.ui.setEditor({
+            select: (t) => {
+              const e = (0, i.gn)(this, Gn, "f").findIndex((e) => e.id === t);
+              e >= 0 && (0, i.gn)(this, Kt, "m", $n).call(this, e);
+            },
+            click: () => (0, i.gn)(this, Ft, "f").playUIClick(),
           });`,
   ],
   [
@@ -890,6 +898,8 @@ apply('112.bundle.js', [
   ['cup guard: category pick', '        (Qn = function (t) {\n', '        (Qn = function (t) {\n          self.__beCupLock && (t = self.__beCupLock.category(t, (0, i.gn)(this, Gn, "f")));\n'],
   ['cup guard: no paste', '        (Dn = function () {\n          null != (0, i.gn)(this, Cn, "f") &&', '        (Dn = function () {\n          !self.__beCupLock?.active() &&\n          null != (0, i.gn)(this, Cn, "f") &&'],
   ['cup guard: no paste placed', '          if (null == (0, i.gn)(this, Wn, "f") || null == (0, i.gn)(this, rn, "f")) return;', '          if (null == (0, i.gn)(this, Wn, "f") || null == (0, i.gn)(this, rn, "f") || self.__beCupLock?.active()) return;'],
+  // Also the random dice (tm_menu.js sameKind): a new block is picked after each one placed, so a held mouse does not
+  // place the next pick on the same tile again.
   [
     'cup guard: only a finish is placed',
     `                else if (
@@ -907,7 +917,7 @@ apply('112.bundle.js', [
                     (0, i.gn)(this, fn, "f").x != t.x ||
                     (0, i.gn)(this, fn, "f").y != t.y ||
                     (0, i.gn)(this, fn, "f").z != t.z ||
-                    (0, i.gn)(this, fn, "f").id != e.id ||
+                    ((0, i.gn)(this, fn, "f").id != e.id && !self.TM.ui.sameKind((0, i.gn)(this, fn, "f").id, e.id)) ||
                     (0, i.gn)(this, fn, "f").rotation != (0, i.gn)(this, ln, "f") ||
                     (0, i.gn)(this, fn, "f").rotationAxis != (0, i.gn)(this, cn, "f"))
                 ) {`,

@@ -1884,6 +1884,14 @@
                 ((e.src = t), (e.className = ""));
               }));
           });
+          // tm_menu.js picks blocks itself: the random dice and the rock grass toggle.
+          self.TM.ui.setEditor({
+            select: (t) => {
+              const e = (0, i.gn)(this, Gn, "f").findIndex((e) => e.id === t);
+              e >= 0 && (0, i.gn)(this, Kt, "m", $n).call(this, e);
+            },
+            click: () => (0, i.gn)(this, Ft, "f").playUIClick(),
+          });
           for (let e = 0; e < t.length; e++) {
             const n = t[e],
               tm = n.configuration.tm ?? self.TM.ui.stockPart(n.configuration),
@@ -4289,7 +4297,7 @@
                     (0, i.gn)(this, fn, "f").x != t.x ||
                     (0, i.gn)(this, fn, "f").y != t.y ||
                     (0, i.gn)(this, fn, "f").z != t.z ||
-                    (0, i.gn)(this, fn, "f").id != e.id ||
+                    ((0, i.gn)(this, fn, "f").id != e.id && !self.TM.ui.sameKind((0, i.gn)(this, fn, "f").id, e.id)) ||
                     (0, i.gn)(this, fn, "f").rotation != (0, i.gn)(this, ln, "f") ||
                     (0, i.gn)(this, fn, "f").rotationAxis != (0, i.gn)(this, cn, "f"))
                 ) {

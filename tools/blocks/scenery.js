@@ -962,6 +962,617 @@ function iceSpire(seed) {
   return m;
 }
 
+// ---- more rocks, boulders, formations and crystals ----------------------------------------------------------------
+// Built from the same faceted hulls, cut by planes where stone splits or weathers flat, so the facets stay crisp and
+// each piece costs a few dozen triangles. Nothing floats: every piece stands on the ground or sinks into the one under it.
+
+// The convex solid round pts cut by each plane [n, d] (keeps dot(n, p) <= d): its corners, for hullInto.
+function clipPts(pts, planes) {
+  let P = pts;
+  for (const [n, d] of planes) {
+    const s = P.map((p) => dot(n, p) - d);
+    if (s.every((v) => v <= 1e-9)) continue;
+    const out = P.filter((_, i) => s[i] <= 1e-9),
+      seen = new Set();
+    for (const f of hull(P))
+      for (let e = 0; e < 3; e++) {
+        const a = f[e],
+          b = f[(e + 1) % 3],
+          key = a < b ? a + ',' + b : b + ',' + a;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if ((s[a] < -1e-9 && s[b] > 1e-9) || (s[a] > 1e-9 && s[b] < -1e-9)) out.push(add(P[a], mul(sub(P[b], P[a]), s[a] / (s[a] - s[b]))));
+      }
+    // Corners closer than 1 mm are one corner.
+    P = out.filter((p, i) => out.findIndex((q) => Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) + Math.abs(q[2] - p[2]) < 1e-3) == i);
+  }
+  return P;
+}
+// p turned by t radians round the unit axis a through o.
+function turnAbout(p, o, a, t) {
+  const v = sub(p, o),
+    c = Math.cos(t),
+    s = Math.sin(t);
+  return add(o, add(add(mul(v, c), mul(cross(a, v), s)), mul(a, dot(a, v) * (1 - c))));
+}
+const radAlong = (rad, n) => Math.hypot(n[0] * rad[0], n[1] * rad[1], n[2] * rad[2]);
+// Side faces in bands of the two rock shades by height (layered stone); faces that look up take the top.
+const strata = (step, off = 0) => (nr, fc) => (nr[1] > 0.62 ? 'SceneRockTop' : Math.floor(fc[1] / step + off) & 1 ? 'SceneRockB' : 'SceneRock');
+const shadeMat = (mat) => (nr) => (nr[1] > 0.62 ? 'SceneRockTop' : mat);
+// One piece of stone: a lumpy ellipsoid round c (radii rad), turned by yaw round the vertical and leaning by lean
+// (radians, round its own x axis), split flat by `cuts` random planes, its foot cut flat at floor and, with top,
+// its head cut flat there too.
+function chunk(m, seed, c, rad, { n = 18, lump = 0.16, cuts = 0, depth = [0.12, 0.32], up = [-0.25, 0.85], floor = 0, top = null, yaw = 0, lean = 0, planes = [], mat = rockMat } = {}) {
+  const r = rng(seed);
+  let pts = blobPts(r, [0, 0, 0], rad, { n, lump });
+  const cut = [];
+  for (let i = 0; i < cuts; i++) {
+    const a = r() * TAU,
+      y = r.range(up[0], up[1]),
+      s = Math.sqrt(1 - y * y),
+      nn = [Math.cos(a) * s, y, Math.sin(a) * s];
+    cut.push([nn, radAlong(rad, nn) * (1 - r.range(depth[0], depth[1]))]);
+  }
+  pts = clipPts(pts, cut);
+  pts = pts.map((p) => {
+    let q = lean ? turnAbout(p, [0, 0, 0], [1, 0, 0], lean) : p;
+    if (yaw) q = turnAbout(q, [0, 0, 0], [0, 1, 0], yaw);
+    return add(q, c);
+  });
+  const flat = [...planes];
+  if (top != null) flat.push([[0, 1, 0], top]);
+  if (floor != null) flat.push([[0, -1, 0], -floor]);
+  pts = clipPts(pts, flat);
+  if (pts.length < 4) return;
+  hullInto(m, pts, (nr, fc) => mat(nr, fc, r));
+}
+// An angular stone: a lump split flat on several sides, sunk a little into the ground.
+function angular(seed, rad, cuts = 4, sink = 0.25) {
+  const m = new Mesh();
+  chunk(m, seed, [0, rad[1] * (1 - sink), 0], rad, { n: 20, lump: 0.2, cuts, depth: [0.15, 0.35] });
+  return m;
+}
+// A smooth, rounded stone: many corners, hardly any lumps.
+function roundStone(seed, rad, sink = 0.3) {
+  const m = new Mesh();
+  const r = rng(seed);
+  hullInto(m, blobPts(r, [0, rad[1] * (1 - sink), 0], rad, { n: 34, lump: 0.05, floor: 0 }), (nr, fc) => rockMat(nr, fc, r));
+  return m;
+}
+// A stone split in two along a near-vertical plane, the halves leaning apart with a gap between them.
+function splitStone(seed, rad, gap = 1, sink = 0.22) {
+  const m = new Mesh();
+  const r = rng(seed);
+  const pts = blobPts(r, [0, rad[1] * (1 - sink), 0], rad, { n: 26, lump: 0.14 });
+  const a = r() * TAU,
+    n = norm([Math.cos(a), r.range(-0.1, 0.1), Math.sin(a)]),
+    axis = norm(cross(n, [0, 1, 0]));
+  for (const s of [-1, 1]) {
+    const nn = mul(n, s);
+    let half = clipPts(pts, [[nn, 0]]).map((p) => add(p, mul(nn, -gap / 2)));
+    // Each half leans away from the split round its foot.
+    const foot = mul(nn, -gap / 2 - radAlong(rad, nn) * 0.3);
+    half = clipPts(half.map((p) => turnAbout(p, foot, axis, s * r.range(0.06, 0.12))), [[[0, -1, 0], 0]]);
+    hullInto(m, half, (nr, fc) => (Math.abs(dot(nr, nn)) > 0.9 && nr[1] < 0.62 ? 'SceneRockB' : rockMat(nr, fc, r)));
+  }
+  return m;
+}
+// A row of stones along x, one block long and staying inside it: a border for the road's edge.
+function stoneRow(seed, L = 20) {
+  const m = new Mesh();
+  const r = rng(seed);
+  const ws = [];
+  for (let t = 0; t < L - 1.6; ) {
+    const w = r.range(2.3, 3.3);
+    ws.push(w);
+    t += w * 0.9;
+  }
+  const k = (L - 0.5) / ws.reduce((s, w) => s + w * 0.9, 0) / 1.0;
+  let x = -L / 2 + 0.25;
+  for (const w0 of ws) {
+    const w = w0 * Math.min(k, 1.1);
+    chunk(m, Math.floor(r() * 1e9), [x + w * 0.45, r.range(0.5, 0.8), r.range(-0.35, 0.35)], [w * 0.5, r.range(1.3, 2), r.range(1.4, 1.8)], { n: 12, cuts: 2, yaw: r.range(-0.25, 0.25), planes: [[[1, 0, 0], L / 2 - 0.1], [[-1, 0, 0], L / 2 - 0.1]] });
+    x += w * 0.9;
+  }
+  return m;
+}
+// Stones scattered over a patch round the middle: count of them, the biggest about size across.
+function scatter(seed, count, R, size, { cuts = 1, n = 10 } = {}) {
+  const m = new Mesh();
+  const r = rng(seed);
+  const at = [];
+  for (let i = 0; i < count * 8 && at.length < count; i++) {
+    const a = r() * TAU,
+      d = R * Math.sqrt(r()),
+      s = size * r.range(0.4, 1),
+      p = [Math.cos(a) * d, Math.sin(a) * d];
+    if (at.some(([q, t]) => Math.hypot(q[0] - p[0], q[1] - p[1]) < (s + t) * 0.42)) continue;
+    at.push([p, s]);
+    chunk(m, Math.floor(r() * 1e9), [p[0], s * 0.16, p[1]], [s * 0.5, s * 0.34, s * r.range(0.35, 0.5)], { n, cuts, yaw: r() * TAU });
+  }
+  return m;
+}
+// Scree: a heap of broken stones, piled up towards one side (+z) where it would lean on a slope.
+function scree(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  // The heap's height at (x, z): highest at the back, falling away to the front and the sides.
+  const top = (x, z) => Math.max(0, 5.2 * (1 - Math.hypot(x / 9, (z - 6) / 13)));
+  // A core under the stones, the stones' own colour so gaps show no grass.
+  const core = [];
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * TAU,
+      x = Math.cos(a) * 8,
+      z = 6 + Math.sin(a) * 12;
+    core.push([x, 0, Math.min(z, 9)]);
+  }
+  core.push([0, 4.4, 6], [-3, 3.2, 5], [3, 3.2, 5], [0, 2.4, 0.5], [0, 4, 9]);
+  hullInto(m, clipPts(core, [[[0, 0, 1], 9]]), () => 'SceneRockB');
+  // Stones over it, bigger towards the foot, each sunk into the heap.
+  for (let i = 0; i < 26; i++) {
+    const x = r.range(-8, 8),
+      z = r.range(-6.5, 9),
+      h = top(x, z);
+    if (h <= 0 && Math.hypot(x / 9, (z - 6) / 13) > 1.12) continue;
+    const s = r.range(1, 1.9) * (1.3 - h / 10);
+    chunk(m, Math.floor(r() * 1e9), [x, h + s * 0.15, Math.min(z, 9 - s)], [s, s * 0.62, s * r.range(0.75, 1)], { n: 10, cuts: 2, yaw: r() * TAU, floor: 0 });
+  }
+  return m;
+}
+// A standing stone: a tall slab, split flat on its faces, leaning a little.
+function menhir(seed, h = 11) {
+  const m = new Mesh();
+  const r = rng(seed);
+  chunk(m, seed, [0, h * 0.48, 0], [h * 0.19, h * 0.55, h * 0.12], { n: 18, lump: 0.12, cuts: 3, up: [-0.1, 0.7], lean: r.range(-0.08, 0.08), yaw: r.range(-0.3, 0.3) });
+  return m;
+}
+// A wedge: a stone split by one long slope down to the ground.
+function wedge(seed) {
+  const m = new Mesh();
+  chunk(m, seed, [0, 2.2, 0], [4.8, 3.6, 3.2], { n: 20, cuts: 2, up: [-0.2, 0.3], planes: [[norm([0.8, 0.6, 0.1]), 1.6]] });
+  return m;
+}
+// A flat slab of stone stood up steeply on one edge, its foot buried.
+function slab(seed, rad = [4.6, 0.9, 3.4], tilt = 1.02) {
+  const m = new Mesh();
+  const r = rng(seed);
+  const pts = clipPts(blobPts(r, [0, 0, 0], rad, { n: 18, lump: 0.1 }), [[[0, 1, 0], rad[1] * 0.7], [[0, -1, 0], rad[1] * 0.75]]).map((p) =>
+    add(turnAbout(p, [0, 0, 0], [0, 0, 1], tilt), [0, rad[0] * Math.sin(tilt) * 0.62, 0]),
+  );
+  hullInto(m, clipPts(pts, [[[0, -1, 0], 0]]), (nr, fc) => rockMat(nr, fc, r));
+  return m;
+}
+// A boulder with its top worn flat: a table of stone.
+function flatTop(seed, rad, top) {
+  const m = new Mesh();
+  chunk(m, seed, [0, rad[1] * 0.72, 0], rad, { n: 26, lump: 0.12, cuts: 2, up: [-0.2, 0.3], top });
+  return m;
+}
+// A column of stone: bands round a common outline, each from scale s0 at y0 to s1 at y1, so the column runs on
+// unbroken with a kink at each band.
+function outline(r, R, n = 9, rough = 0.16) {
+  const k = [r.range(0, TAU), r.range(0, TAU), r.range(0, TAU)];
+  return [...Array(n)].map((_, i) => {
+    const a = (i / n) * TAU + r.range(-0.15, 0.15);
+    const f = 1 + rough * (0.6 * Math.sin(a * 2 + k[0]) + 0.4 * Math.sin(a * 3 + k[1]) + 0.3 * Math.sin(a * 5 + k[2]));
+    return [Math.cos(a) * R[0] * f, Math.sin(a) * R[1] * f];
+  });
+}
+// rough: how far each band's own corners stray from the outline (a share of the radius).
+function columnInto(m, at, shape, bands, r = null, rough = 0) {
+  const ring = (y, sc, off = [0, 0]) => shape.map(([x, z]) => {
+    const k = sc * (1 + (r ? r.range(-rough, rough) : 0));
+    return [at[0] + x * k + off[0], at[1] + y, at[2] + z * k + off[1]];
+  });
+  let below = null;
+  for (const [y0, y1, s0, s1, mat, off = [0, 0]] of bands) {
+    const lo = below && below.y == y0 && below.s == s0 ? below.pts : ring(y0, s0),
+      hi = ring(y1, s1, off);
+    below = { y: y1, s: s1, pts: hi };
+    hullInto(m, [...lo, ...hi], (nr) => (nr[1] > 0.62 ? 'SceneRockTop' : mat));
+  }
+}
+// A big boulder balanced on a narrow pedestal that pinches in under it.
+function balanced(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  const shape = outline(r, [2.6, 2.3], 8, 0.12);
+  columnInto(m, [0, 0, 0], shape, [
+    [0, 1.6, 1.35, 1.05, 'SceneRock'],
+    [1.6, 3.6, 1.05, 0.7, 'SceneRockB'],
+    [3.6, 5.4, 0.7, 0.62, 'SceneRock'],
+  ]);
+  chunk(m, seed + 7, [0.5, 5.1 + 3.8, -0.2], [6, 4.4, 5.2], { n: 28, lump: 0.12, cuts: 2, up: [-0.5, 0.6], floor: null, lean: r.range(-0.12, 0.12) });
+  return m;
+}
+// A tall boulder leaning on a lower one.
+function leaning(seed) {
+  const m = new Mesh();
+  chunk(m, seed, [3.4, 2.6, 0.4], [4.6, 3.6, 4.2], { n: 22, cuts: 2 });
+  chunk(m, seed + 3, [-1.4, 6, 0], [3.4, 7.5, 3.6], { n: 22, lump: 0.14, cuts: 3, up: [-0.2, 0.6], lean: -0.32, yaw: Math.PI / 2 });
+  return m;
+}
+// Boulders heaped up: four on the ground, two resting in the hollows between them.
+function pile(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  for (const [x, z, s] of [[-3.6, -1.6, 4.4], [3.2, -2.4, 4], [0.4, 3.4, 4.6], [5.6, 3.4, 2.8]]) chunk(m, Math.floor(r() * 1e9), [x, s * 0.62, z], [s, s * 0.82, s * 0.92], { n: 22, cuts: 2, yaw: r() * TAU });
+  chunk(m, Math.floor(r() * 1e9), [-0.4, 6.9, -0.2], [3.9, 3.1, 3.6], { n: 20, cuts: 2, floor: null, yaw: r() * TAU });
+  chunk(m, Math.floor(r() * 1e9), [2.8, 6.6, 2.2], [2.5, 2.1, 2.3], { n: 16, cuts: 2, floor: null, yaw: r() * TAU });
+  return m;
+}
+// A rough block of stone: corners worn off, faces near flat. Half sizes h.
+function boxPts(r, h, jit = 0.1, edges = 0.25) {
+  const out = [];
+  for (const x of [-1, 0, 1])
+    for (const y of [-1, 0, 1])
+      for (const z of [-1, 0, 1]) {
+        const k = Math.abs(x) + Math.abs(y) + Math.abs(z);
+        // Corners and face middles, and only a few edge middles: enough for worn edges at a few dozen triangles.
+        if (!k || (k == 2 && r() > edges)) continue;
+        const s = k == 3 ? r.range(0.8, 0.94) : k == 2 ? r.range(0.93, 1.03) : r.range(0.98, 1.06);
+        out.push([x * h[0] * s + r.range(-jit, jit) * h[0] * (x ? 0.4 : 1), y * h[1] * s + r.range(-jit, jit) * h[1] * (y ? 0.4 : 1), z * h[2] * s + r.range(-jit, jit) * h[2] * (z ? 0.4 : 1)]);
+      }
+  return out;
+}
+// One block of stone at c (half sizes h), turned by yaw, cut by planes [n, d] given in place, foot at floor.
+function stone(m, seed, c, h, { yaw = 0, jit = 0.1, cuts = 0, floor = 0, top = null, planes = [], mat = rockMat } = {}) {
+  const r = rng(seed);
+  let pts = boxPts(r, h, jit);
+  const cut = [];
+  for (let i = 0; i < cuts; i++) {
+    // Bevel one edge or corner a little deeper.
+    const nn = norm([r.range(-1, 1) / h[0], r.range(-0.3, 1) / h[1], r.range(-1, 1) / h[2]]);
+    cut.push([nn, radAlong(h, nn) * r.range(0.78, 0.9)]);
+  }
+  pts = clipPts(pts, cut).map((p) => add(yaw ? turnAbout(p, [0, 0, 0], [0, 1, 0], yaw) : p, c));
+  const flat = [...planes];
+  if (top != null) flat.push([[0, 1, 0], top]);
+  if (floor != null) flat.push([[0, -1, 0], -floor]);
+  pts = clipPts(pts, flat);
+  if (pts.length >= 4) hullInto(m, pts, (nr, fc) => mat(nr, fc, r));
+}
+// A wall of layered stone from a to b at the foot (x, z): bands of rough blocks a layer or so tall, each band a little
+// narrower than the one under it, the top worn flat. planes cut its ends flat, so walls set end to end meet face to
+// face with their bands in line. h: height; D: depth at the foot.
+function wallInto(m, r, a, b, h, D, planes = [], { band = 4.7, piece = 6.8, step = 0.1 } = {}) {
+  const bands = Math.max(2, Math.round(h / band)),
+    bh = h / bands,
+    L = Math.hypot(b[0] - a[0], b[1] - a[1]),
+    dir = [(b[0] - a[0]) / L, (b[1] - a[1]) / L],
+    yaw = -Math.atan2(dir[1], dir[0]),
+    cnt = Math.max(1, Math.round(L / piece));
+  for (let k = 0; k < bands; k++) {
+    const depth = D * (1 - step * k),
+      mat = (nr) => (nr[1] > 0.62 ? 'SceneRockTop' : k & 1 ? 'SceneRockB' : 'SceneRock');
+    for (let i = 0; i < cnt; i++) {
+      const t = (i + 0.5 + r.range(-0.1, 0.1)) / cnt,
+        off = r.range(-0.45, 0.45),
+        c = [a[0] + (b[0] - a[0]) * t - dir[1] * off, k * bh + bh / 2, a[1] + (b[1] - a[1]) * t + dir[0] * off];
+      stone(m, Math.floor(r() * 1e9), c, [(L / cnt) * r.range(0.62, 0.7), bh * r.range(0.56, 0.64), (depth / 2) * r.range(0.86, 1.06)], {
+        yaw,
+        floor: k ? null : 0,
+        top: k == bands - 1 ? h - r.range(0, 0.7) : null,
+        planes,
+        mat,
+      });
+    }
+  }
+}
+const END_X = [[[1, 0, 0], 10], [[-1, 0, 0], 10]];
+function cliffWall(seed, L, h, D = 9) {
+  const m = new Mesh();
+  wallInto(m, rng(seed), [-L / 2 - 2, 0], [L / 2 + 2, 0], h, D, [[[1, 0, 0], L / 2], [[-1, 0, 0], L / 2]]);
+  return m;
+}
+// The same wall turning a corner: in from the -x side of the block to its middle, then out of the +z side.
+function cliffCorner(seed, h, D = 9) {
+  const m = new Mesh();
+  const r = rng(seed);
+  wallInto(m, r, [-12, 0], [D / 2, 0], h, D, [[[-1, 0, 0], 10]]);
+  wallInto(m, r, [0, -D / 2], [0, 12], h, D, [[[0, 0, 1], 10]]);
+  return m;
+}
+// A shelf of rock in three worn-flat tiers, each set back from the one under it.
+function ledge(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  const tiers = [[0, 3.4, 11.5, 9, -0.5], [3.4, 7, 8.4, 6.4, 2], [7, 10.2, 5.2, 4.2, 3.6]];
+  tiers.forEach(([y0, y1, rx, rz, z], k) => {
+    const n = k ? 2 : 3;
+    for (let i = 0; i < n; i++) {
+      const x = (i - (n - 1) / 2) * ((rx * 2) / n) + r.range(-0.6, 0.6);
+      stone(m, Math.floor(r() * 1e9), [x, (y0 + y1) / 2 - 0.5, z + r.range(-0.8, 0.8)], [(rx / n) * 1.25, (y1 - y0) / 2 + 0.6, rz * r.range(0.85, 1)], {
+        yaw: r.range(-0.2, 0.2),
+        jit: 0.12,
+        top: y1 - r.range(0, 0.35),
+        floor: k ? y0 - 1.2 : 0,
+        mat: shadeMat(k & 1 ? 'SceneRockB' : 'SceneRock'),
+      });
+    }
+  });
+  return m;
+}
+// An overhang: a mass of layered rock with a great slab on top jutting out over the -z side.
+function overhang(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  wallInto(m, r, [-11, 2.6], [11, 2.6], 10.4, 9.4, END_X);
+  // The slab: its back half lies on the mass, its front reaches 6 past the mass's face.
+  for (const x of [-5, 5])
+    stone(m, Math.floor(r() * 1e9), [x, 11.6, -0.4], [5.6, 1.9, 7.6], { yaw: r.range(-0.12, 0.12), jit: 0.12, floor: 9.9, planes: END_X, mat: shadeMat('SceneRockB') });
+  return m;
+}
+// A hoodoo: a column of soft rock in worn bands, pinched in and out as it rises, under a hard cap stone.
+function hoodooInto(m, seed, at, h) {
+  const r = rng(seed);
+  const k = (h / 14) ** 0.35,
+    shape = outline(r, [2.2 * k, 2 * k], 8, 0.14),
+    segs = Math.max(3, Math.round(h / 2.4)),
+    sh = (h - 0.6) / segs,
+    w = [...Array(segs + 1)].map((_, i) => (i % 2 ? 0.84 : 1) * (1 - (i / segs) * 0.38) * r.range(0.94, 1.06));
+  w[0] = 1.25;
+  columnInto(m, at, shape, [...Array(segs)].map((_, i) => [i * sh, (i + 1) * sh, w[i], w[i + 1], i % 3 == 1 ? 'SceneRockB' : 'SceneRock']), r, 0.05);
+  stone(m, Math.floor(r() * 1e9), [at[0] + r.range(-0.3, 0.3), at[1] + h - 0.1, at[2]], [2.7 * k, 0.8, 2.4 * k], { yaw: r() * TAU, jit: 0.14, floor: null, mat: shadeMat('SceneRockB') });
+}
+function hoodoo(seed, h) {
+  const m = new Mesh();
+  const r = rng(seed);
+  hoodooInto(m, seed, [0, 0, 0], h);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU + r.range(-0.5, 0.5),
+      d = r.range(3.4, 4.4);
+    chunk(m, Math.floor(r() * 1e9), [Math.cos(a) * d, 0.5, Math.sin(a) * d], [r.range(0.9, 1.5), r.range(0.7, 1.1), r.range(0.8, 1.3)], { n: 10, cuts: 1 });
+  }
+  return m;
+}
+function hoodoos(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  chunk(m, seed + 1, [0, 0.2, 0], [10, 2.2, 8], { n: 18, lump: 0.08, cuts: 2, up: [0.5, 0.9] });
+  for (const [x, z, h] of [[-4.5, -1.5, 16], [2.5, -3, 12], [5.5, 3, 9.5], [-1.5, 4, 13.5], [-6.5, 4.5, 8]]) hoodooInto(m, Math.floor(r() * 1e9), [x, 1.2, z], h);
+  return m;
+}
+// A butte: a steep, flat-topped hill of banded rock standing on a skirt of scree, its sides broken into buttresses.
+function butte(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  const shape = outline(r, [10.6, 8.8], 16, 0.3);
+  columnInto(m, [0, 0, 0], shape, [
+    [0, 3.2, 1.4, 1.04, 'SceneRockB'],
+    [3.2, 7.4, 1.0, 0.98, 'SceneRock'],
+    [7.4, 8.8, 0.98, 0.96, 'SceneRockB', [0.2, -0.1]],
+    [8.8, 12.6, 0.96, 0.92, 'SceneRock', [0.3, 0]],
+  ], r, 0.07);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU + r.range(-0.3, 0.3),
+      s = r.range(1.4, 2.4);
+    chunk(m, Math.floor(r() * 1e9), [Math.cos(a) * 15.6, s * 0.35, Math.sin(a) * 13], [s, s * 0.75, s * 0.9], { n: 12, cuts: 1 });
+  }
+  return m;
+}
+// Basalt columns: six-sided pillars packed side by side, their tops worn at slight angles. heightAt(x, z) gives each
+// column's height (give or take jitter); columns whose middle falls outside inside(x, z) are left out. Neighbours
+// overlap a little: a hairline slit between two columns caught a car's nose and threw it a hundred units up.
+function basalt(seed, inside, heightAt, jitter = 0.7) {
+  const m = new Mesh();
+  const r = rng(seed);
+  const R = 1.5,
+    W = 2.55;
+  for (let q = -8; q <= 8; q++)
+    for (let s = -8; s <= 8; s++) {
+      const x = W * (q + s / 2),
+        z = W * s * (Math.sqrt(3) / 2);
+      if (!inside(x, z)) continue;
+      const h = Math.max(0.8, heightAt(x, z) + r.range(-jitter, jitter));
+      const tn = norm([r.range(-0.14, 0.14), 1, r.range(-0.14, 0.14)]),
+        pts = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU + Math.PI / 6,
+          px = x + Math.cos(a) * R,
+          pz = z + Math.sin(a) * R;
+        pts.push([px, 0, pz], [px, h - (tn[0] * (px - x) + tn[2] * (pz - z)) / tn[1], pz]);
+      }
+      const side = (q + s * 2) % 3 == 0 ? 'SceneRockB' : 'SceneRock';
+      hullInto(m, pts, (nr) => (nr[1] > 0.62 ? 'SceneRockTop' : side));
+    }
+  return m;
+}
+// A ridge of jagged rock along x, two blocks long: tall broken shards leaning this way and that over a rubble spine.
+function ridge(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  for (let x = -18.5; x <= 18.5; x += r.range(3.4, 4.4)) {
+    const peak = 4 + 6 * Math.sin(((x + 21) / 42) * Math.PI) ** 1.4 + r.range(-1.5, 1.5);
+    chunk(m, Math.floor(r() * 1e9), [x, peak * 0.48, r.range(-0.8, 0.8)], [r.range(2.2, 3.2), peak * 0.56, r.range(1.8, 2.6)], {
+      n: 16,
+      cuts: 3,
+      up: [-0.1, 0.8],
+      lean: r.range(-0.25, 0.25),
+      yaw: r.range(-0.35, 0.35),
+      mat: strata(2.8),
+    });
+  }
+  for (let x = -17; x <= 17; x += r.range(4.5, 6)) chunk(m, Math.floor(r() * 1e9), [x, 0.8, r.range(-1, 1)], [r.range(3, 4), r.range(1.6, 2.4), r.range(2.6, 3.4)], { n: 12, cuts: 2, yaw: r() * TAU });
+  return m;
+}
+// A natural bridge: a thick deck of layered rock on two piers, clear underneath across the middle block.
+function naturalBridge(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  for (const s of [-1, 1]) wallInto(m, r, [s * 14, -6], [s * 14, 6], 12, 7.6, [[[-s, 0, 0], -10.4]], { band: 4, piece: 6, step: 0.04 });
+  for (const z of [-3, 3])
+    for (const x of [-13, 0, 13])
+      stone(m, Math.floor(r() * 1e9), [x, 14, z + r.range(-0.3, 0.3)], [x ? 6.2 : 7.6, 2.8, 3.6], { yaw: r.range(-0.08, 0.08), jit: 0.12, floor: x ? 10 : 11.2, top: 16.6 + r.range(0, 0.5), mat: (nr) => (nr[1] > 0.62 ? 'SceneRockTop' : nr[1] < -0.5 ? 'SceneRockB' : 'SceneRock') });
+  return m;
+}
+// A rock tunnel over one block of road along z: walls of layered rock either side of a 21-wide opening and a roof 12
+// up, all flat where they face the road. Its ends are cut flat at the block's edges, so tunnels set end to end run on.
+function tunnel(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  const ends = [[[0, 0, 1], 10], [[0, 0, -1], 10]];
+  for (const s of [-1, 1]) wallInto(m, r, [s * 14.4, -12], [s * 14.4, 12], 12.4, 7.6, [...ends, [[-s, 0, 0], -10.6]], { band: 4.2, piece: 7, step: 0.04 });
+  for (const z of [-6.6, 0, 6.6])
+    for (const x of [-10.5, 0, 10.5])
+      stone(m, Math.floor(r() * 1e9), [x, 14.6, z + r.range(-0.3, 0.3)], [x ? 7 : 6.6, 2.9, 4], { yaw: r.range(-0.1, 0.1), jit: 0.12, floor: 12, planes: ends, mat: (nr) => (nr[1] > 0.62 ? 'SceneRockTop' : nr[1] < -0.5 ? 'SceneRockB' : 'SceneRock') });
+  return m;
+}
+// A ring of standing stones.
+function standingStones(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  const N = 8,
+    R = 9.5;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * TAU + r.range(-0.12, 0.12),
+      h = r.range(6.5, 10);
+    chunk(m, Math.floor(r() * 1e9), [Math.cos(a) * R, h * 0.47, Math.sin(a) * R], [1.9, h * 0.55, 1.1], { n: 16, lump: 0.1, cuts: 3, up: [-0.1, 0.6], yaw: -a + Math.PI / 2, lean: r.range(-0.1, 0.1) });
+  }
+  // One fallen stone across the ring.
+  chunk(m, Math.floor(r() * 1e9), [1.5, 0.8, 2], [4.6, 1.2, 1.8], { n: 14, cuts: 2, yaw: 0.7 });
+  return m;
+}
+// A crag: tall broken shards of rock leaning out from a common foot.
+function crag(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  chunk(m, seed + 1, [0, 2.4, 0], [7.4, 4, 6.6], { n: 20, cuts: 3 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + r.range(-0.3, 0.3),
+      d = r.range(1.2, 3.6),
+      h = r.range(7, 15) * (i ? 1 : 1.25);
+    chunk(m, Math.floor(r() * 1e9), [Math.cos(a) * d, h * 0.5, Math.sin(a) * d], [r.range(1.8, 2.7), h * 0.55, r.range(1.4, 2)], {
+      n: 16,
+      cuts: 3,
+      up: [-0.1, 0.8],
+      yaw: -a,
+      lean: r.range(0.08, 0.26),
+      mat: strata(3),
+    });
+  }
+  return m;
+}
+
+// Crystals: six-sided prisms with a pointed end, standing out of a base of rock. Facets alternate light and dark,
+// so each one reads as a gem in any colour.
+function crystalInto(m, base, dir, L, w, { tip = 0.26, spin = 0 } = {}) {
+  dir = norm(dir);
+  const side = norm(Math.abs(dir[1]) > 0.9 ? cross(dir, [1, 0, 0]) : cross(dir, [0, 1, 0])),
+    side2 = cross(dir, side);
+  const pts = [];
+  for (let k = 0; k < 6; k++) {
+    const q = (k / 6) * TAU + spin,
+      o = add(mul(side, Math.cos(q)), mul(side2, Math.sin(q)));
+    pts.push(add(base, mul(o, w)), add(add(base, mul(dir, L * (1 - tip))), mul(o, w * 0.94)));
+  }
+  pts.push(add(base, mul(dir, L)));
+  hullInto(m, pts, (nr) => {
+    if (dot(nr, dir) > 0.3) return 'SceneIce';
+    const q = Math.atan2(dot(nr, side2), dot(nr, side)) - spin;
+    return Math.round(q / (TAU / 6) + 6) % 2 ? 'SceneIceB' : 'SceneIce';
+  });
+}
+// A cluster of crystals out of a low rock: count of them, lengths in len, widths in wid, leaning up to lean (radians).
+function clusterInto(m, r, at, count, len, wid, lean, spread = 0.8) {
+  for (let i = 0; i < count; i++) {
+    const a = r() * TAU,
+      t = i ? r.range(0.15, lean) : r.range(0, 0.12),
+      d = i ? r.range(0.2, spread) : 0;
+    const dir = [Math.cos(a) * Math.sin(t), Math.cos(t), Math.sin(a) * Math.sin(t)];
+    crystalInto(m, [at[0] + Math.cos(a) * d, at[1], at[2] + Math.sin(a) * d], dir, r.range(...len) * (i ? 1 : 1.25), r.range(...wid), { spin: r() * TAU });
+  }
+}
+function crystalCluster(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  chunk(m, seed + 1, [0, 0.9, 0], [4.2, 1.8, 3.6], { n: 18, cuts: 2 });
+  clusterInto(m, r, [0, 1.2, 0], 12, [3.5, 9.5], [0.6, 1.3], 0.75, 2.2);
+  return m;
+}
+function crystalBig(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  chunk(m, seed + 1, [0, 1.2, 0], [5, 2.2, 4.4], { n: 18, cuts: 3 });
+  crystalInto(m, [0, 1, 0], [0.18, 1, 0.08], 19, 2.6, { tip: 0.2, spin: 0.3 });
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU + r.range(-0.3, 0.3),
+      t = r.range(0.35, 0.8);
+    crystalInto(m, [Math.cos(a) * 2, 1.3, Math.sin(a) * 2], [Math.cos(a) * Math.sin(t), Math.cos(t), Math.sin(a) * Math.sin(t)], r.range(4, 9), r.range(0.7, 1.2), { spin: r() * TAU });
+  }
+  return m;
+}
+function crystalPillar(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  chunk(m, seed + 1, [0, 0.8, 0], [4, 1.6, 3.6], { n: 16, cuts: 2 });
+  crystalInto(m, [0, 0.6, 0], [0, 1, 0], 14, 2.3, { tip: 0.06, spin: 0.2 });
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU + r.range(-0.4, 0.4),
+      t = r.range(0.4, 0.7);
+    crystalInto(m, [Math.cos(a) * 2.2, 1, Math.sin(a) * 2.2], [Math.cos(a) * Math.sin(t), Math.cos(t), Math.sin(a) * Math.sin(t)], r.range(2.5, 5), r.range(0.5, 0.9), { tip: 0.12, spin: r() * TAU });
+  }
+  return m;
+}
+function crystalsSmall(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  chunk(m, seed + 1, [0, 0.4, 0], [1.8, 0.9, 1.6], { n: 12, cuts: 1 });
+  clusterInto(m, r, [0, 0.5, 0], 5, [1.6, 3.6], [0.32, 0.6], 0.7, 0.7);
+  return m;
+}
+// A geode: a broken ring of rock round a hollow full of crystals.
+function geode(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  const N = 9,
+    R = 5.6;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * TAU,
+      h = i == 2 || i == 3 ? r.range(1.6, 2.4) : r.range(3, 4.6);
+    chunk(m, Math.floor(r() * 1e9), [Math.cos(a) * R, h * 0.5, Math.sin(a) * R], [2.5, h * 0.6, 2], { n: 14, cuts: 3, up: [-0.2, 0.6], yaw: -a + Math.PI / 2, lean: -0.22 });
+  }
+  chunk(m, seed + 1, [0, 0.4, 0], [5.6, 1, 5.2], { n: 16, lump: 0.08, top: 0.9 });
+  for (let i = 0; i < 14; i++) {
+    const a = r() * TAU,
+      d = r.range(0.4, 4),
+      t = r.range(0.1, 0.55),
+      out = [Math.cos(a), 0, Math.sin(a)];
+    crystalInto(m, [out[0] * d, 0.7, out[2] * d], [out[0] * Math.sin(t), Math.cos(t), out[2] * Math.sin(t)], r.range(1.8, 4.8) * (1.2 - d / 8), r.range(0.4, 0.8), { spin: r() * TAU });
+  }
+  return m;
+}
+// A boulder split open by crystals growing out of it.
+function crystalBoulder(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  const c = [0, 3.6, 0];
+  chunk(m, seed + 1, c, [5.4, 4.4, 4.8], { n: 24, cuts: 3 });
+  for (let i = 0; i < 6; i++) {
+    const a = r() * TAU,
+      t = r.range(0.2, 1.05),
+      dir = [Math.cos(a) * Math.sin(t), Math.cos(t), Math.sin(a) * Math.sin(t)],
+      base = add(c, [dir[0] * 2.4, dir[1] * 2, dir[2] * 2.2]);
+    crystalInto(m, base, dir, r.range(4.5, 8), r.range(0.6, 1.1), { spin: r() * TAU });
+  }
+  return m;
+}
+// Small crystal clusters scattered over a block.
+function crystalField(seed) {
+  const m = new Mesh();
+  const r = rng(seed);
+  const at = [];
+  while (at.length < 7) {
+    const p = [r.range(-8, 8), r.range(-8, 8)];
+    if (at.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 5)) continue;
+    at.push(p);
+    const s = r.range(0.7, 1.2);
+    chunk(m, Math.floor(r() * 1e9), [p[0], 0.4 * s, p[1]], [1.7 * s, 0.9 * s, 1.5 * s], { n: 12, cuts: 1 });
+    clusterInto(m, r, [p[0], 0.5 * s, p[1]], 4, [1.6 * s, 4.4 * s], [0.3 * s, 0.6 * s], 0.7, 0.7 * s);
+  }
+  return m;
+}
+
 // ---- the set ------------------------------------------------------------------------------------------------------
 // The editor's Scenery category (build.js family Scenery), one tab per kind with headings inside.
 function buildScenery() {
@@ -1037,6 +1648,58 @@ function buildScenery() {
   put('IceSpire', 'Ice spire', 'Rocks', 'Crystals', grounded(iceSpire(82)));
   put('TreeGiant', 'Tree, giant', 'Trees', 'Broadleaf trees', tree(83, { h: 22, R: 17, H: 15, lean: [1.5, 1], lobes: 6 }));
   put('PineGiant', 'Pine, giant', 'Trees', 'Pines', pine(84, { h: 46, R: 10, tiers: 7 }));
+  // More rocks, boulders, formations and crystals (added later again, so last).
+  put('Pebbles', 'Pebbles', 'Rocks', 'Rocks', scatter(201, 14, 7, 2.2));
+  put('RockAngular', 'Rock, angular', 'Rocks', 'Rocks', angular(202, [3.6, 2.8, 3.2]));
+  put('RockRound', 'Rock, round', 'Rocks', 'Rocks', roundStone(203, [3.4, 2.4, 2.9]));
+  put('RockSlab', 'Rock, slab', 'Rocks', 'Rocks', slab(204));
+  put('RockSplit', 'Rock, split', 'Rocks', 'Rocks', splitStone(205, [3.8, 3, 3.4], 0.7));
+  put('RockWedge', 'Rock, wedge', 'Rocks', 'Rocks', wedge(206));
+  put('StandingStone', 'Standing stone', 'Rocks', 'Rocks', menhir(207, 11));
+  put('Scree', 'Scree', 'Rocks', 'Rocks', scree(208));
+  put('RockRow', 'Rocks, row', 'Rocks', 'Rocks', stoneRow(209));
+  put('BoulderRound', 'Boulder, round', 'Rocks', 'Boulders', roundStone(211, [6.6, 5.2, 6], 0.28));
+  put('BoulderAngular', 'Boulder, angular', 'Rocks', 'Boulders', angular(212, [7.2, 5.8, 6.4], 5));
+  put('BoulderFlat', 'Boulder, flat top', 'Rocks', 'Boulders', flatTop(213, [7.4, 5.6, 6.6], 7.2));
+  put('BoulderSplit', 'Boulder, split', 'Rocks', 'Boulders', splitStone(214, [7, 6, 6.4], 1.4));
+  put('BoulderBalanced', 'Boulder, balanced', 'Rocks', 'Boulders', balanced(215));
+  put('BoulderLeaning', 'Boulder, leaning', 'Rocks', 'Boulders', leaning(216));
+  put('BoulderPile', 'Boulders, pile', 'Rocks', 'Boulders', pile(217));
+  put('BoulderHuge', 'Boulder, huge', 'Rocks', 'Boulders', angular(218, [16, 12, 14], 4, 0.3));
+  put('CliffWall', 'Cliff wall', 'Rocks', 'Formations', cliffWall(221, 20, 14));
+  put('CliffWallLong', 'Cliff wall, long', 'Rocks', 'Formations', cliffWall(222, 40, 14));
+  put('CliffWallTall', 'Cliff wall, tall', 'Rocks', 'Formations', cliffWall(223, 20, 25, 11));
+  put('CliffCorner', 'Cliff wall, corner', 'Rocks', 'Formations', cliffCorner(224, 14));
+  put('Ledge', 'Rock ledge', 'Rocks', 'Formations', ledge(225));
+  put('Overhang', 'Overhang', 'Rocks', 'Formations', overhang(226));
+  put('Hoodoo', 'Hoodoo', 'Rocks', 'Formations', hoodoo(227, 14));
+  put('Hoodoos', 'Hoodoos', 'Rocks', 'Formations', hoodoos(228));
+  put('Butte', 'Butte', 'Rocks', 'Formations', butte(229));
+  put('Basalt', 'Basalt columns', 'Rocks', 'Formations', basalt(230, (x, z) => Math.hypot(x, z * 1.1) < 9, (x, z) => 6.5 + z * 0.45 + 2.5 * Math.cos(x * 0.3)));
+  put('BasaltSteps', 'Basalt steps', 'Rocks', 'Formations', basalt(231, (x, z) => Math.abs(x) < 9.2 && Math.abs(z) < 9.2, (x, z) => 1.3 + Math.floor((z + 10) / 4.4) * 1.3, 0.25));
+  put('Ridge', 'Rock ridge', 'Rocks', 'Formations', ridge(232));
+  put('NaturalBridge', 'Natural bridge', 'Rocks', 'Formations', naturalBridge(233));
+  put('Tunnel', 'Rock tunnel', 'Rocks', 'Formations', tunnel(234));
+  put('StandingStones', 'Standing stones', 'Rocks', 'Formations', standingStones(235));
+  put('Crag', 'Crag', 'Rocks', 'Formations', crag(236));
+  put('CrystalCluster', 'Crystal cluster', 'Rocks', 'Crystals', crystalCluster(241));
+  put('CrystalBig', 'Crystal, big', 'Rocks', 'Crystals', crystalBig(242));
+  put('CrystalPillar', 'Crystal pillar', 'Rocks', 'Crystals', crystalPillar(243));
+  put('CrystalsSmall', 'Crystals, small', 'Rocks', 'Crystals', crystalsSmall(244));
+  put('Geode', 'Crystal geode', 'Rocks', 'Crystals', geode(245));
+  put('CrystalBoulder', 'Crystal boulder', 'Rocks', 'Crystals', crystalBoulder(246));
+  put('CrystalField', 'Crystal field', 'Rocks', 'Crystals', crystalField(247));
+  // Bare twins, for the editor's Grass on rocks toggle: every block with grass on its rock tops (SceneRockTop) gets a
+  // hidden copy with bare rock there (SceneRockBare). The triangles are the same, so the block file holds them once
+  // (build.js stores identical chunks once); only the top faces' material differs.
+  for (const p of [...out]) {
+    if (!p.mesh.byMat.has('SceneRockTop')) continue;
+    const mesh = new Mesh();
+    for (const [mat, l] of p.mesh.byMat) mesh.byMat.set(mat == 'SceneRockTop' ? 'SceneRockBare' : mat, l);
+    mesh.tris = p.mesh.tris;
+    mesh.soft = p.mesh.soft;
+    out.push({ ...p, name: p.name + 'Bare', label: p.label + ', bare', mesh, hidden: true, bareOf: p.name });
+  }
   return out;
 }
 

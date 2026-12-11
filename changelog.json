@@ -1,5 +1,14 @@
 [
     {
+        "id": 51,
+        "version": "35.37",
+        "changes": [
+            "40 new scenery blocks under Rocks: more rocks and boulders, rock formations (cliff walls that join end to end, a cliff corner, a ledge, an overhang, hoodoos, a butte, basalt columns and steps, a ridge, a natural bridge and a rock tunnel you can drive through, standing stones, a crag) and crystals",
+            "Grass on rocks: a toggle at the top of the Scenery blocks turns off the grass on top of rocks, boulders and formations. The Select tool's Grass button changes one you already placed",
+            "Random blocks: the dice at the start of each Scenery section puts a random block from that section in your hand, and a new one after each you place"
+        ]
+    },
+    {
         "id": 50,
         "version": "35.36",
         "changes": [
