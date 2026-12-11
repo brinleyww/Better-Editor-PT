@@ -575,6 +575,23 @@
       }
       if (!entry.button.classList.contains('off')) entry.button.scrollIntoView({ block: 'nearest' });
     },
+    // Draws a block's menu thumbnail into img (the one shown for this environment); false if the menu has no such block.
+    thumbInto(id, img) {
+      const o = owner.get(asGrassy(id));
+      if (!o || !thumb) return false;
+      const orig = o.entry.image;
+      const copy = () => {
+        img.src = orig.src;
+        img.className = '';
+      };
+      if (orig.getAttribute('src')) copy();
+      else {
+        img.className = 'loading';
+        orig.addEventListener('load', copy, { once: true });
+        thumb(wanted(o.entry.part.i), orig);
+      }
+      return true;
+    },
     // Called when a block is actually placed.
     onPlaced(id) {
       id = asGrassy(id);

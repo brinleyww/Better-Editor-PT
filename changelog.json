@@ -1,5 +1,14 @@
 [
     {
+        "id": 52,
+        "version": "35.38",
+        "changes": [
+            "Build Off: in the last 10 seconds the editor only shows a Finish blocks bar with every finish, sorted by kit. The finish of the kit your track uses most is picked for you",
+            "Build Off: a track with no finish at time up now gets finish boxes over the end of a road that runs into something, side by side across a wide road",
+            "Fixed: a road running into a block could get its finish placed on top of the block"
+        ]
+    },
+    {
         "id": 51,
         "version": "35.37",
         "changes": [
