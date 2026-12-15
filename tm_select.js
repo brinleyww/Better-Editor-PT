@@ -324,7 +324,8 @@
   // way NSWS's physics worker groups them, and all of its pieces are picked together.
   const GROUP = 25;
   const GREEN = 0x3ce06a;
-  const royale = () => !!self.__beRoyale;
+  // Not in plain mode (tm_menu.js setPlain): a spawn pick makes the track a BE1 code.
+  const royale = () => !!self.__beRoyale && !self.__bePlain;
   const isGate = (p) => p?.checkpointOrder != null;
   const keyOf = (p) => self.TM.spawnKey(p.x, p.y, p.z);
   const isSpawn = (p, sc) => isGate(p) && !!sc.__beSpawns?.has(keyOf(p));
@@ -484,13 +485,15 @@
     ui.grassBtn.classList.toggle('selected', !ui.grass.hidden && !self.TM.ui.isBare(id));
     ui.info.textContent = n > 1 && i >= 0 ? i + 1 + ' of ' + n + ' here, click again for the next' : '';
     // Colour choices, as in the block menu: Default (the environment's) and each colour the block has.
-    const key = id + '|' + sel.color;
+    const plain = !!self.__bePlain,
+      key = id + '|' + sel.color + (plain ? '|plain' : '');
     if (ui.colorsOf === key) return;
     ui.colorsOf = key;
     ui.colors.innerHTML = '';
     // Checkpoints also have the checkpoint colours (tm_runtime.js cpSlots), shown as a gate in that colour; their
     // Winter and Desert versions are the track's business, not a choice.
-    const colours = [...sel.trackPartData.colors.keys()].filter((c) => !self.TM.cpHidden?.(c));
+    // Plain mode leaves the checkpoint colours out (a block that has one keeps it).
+    const colours = [...sel.trackPartData.colors.keys()].filter((c) => !self.TM.cpHidden?.(c) && !(plain && c != sel.color && self.TM.isCpColor?.(c)));
     if (colours.length <= 1) return;
     for (const c of [0, ...colours]) {
       const b = button(ui.colors, '<img>', 0 == c ? 'Default colour' : (self.TM.cpName?.(c) ?? 'Colour'), () => recolour(c));
@@ -572,6 +575,15 @@
     btn?.classList.toggle('selected', v);
     v ? api().hold() : (select(null), (last = null), dropMark(hoverMark), (hoverMark = null));
   }
+
+  self.addEventListener('be-plain', () => {
+    try {
+      ui && (ui.colorsOf = null);
+      paint();
+    } catch (e) {
+      console.warn('select:', e);
+    }
+  });
 
   self.TM.select = {
     // ctx: the renderer context (scene, canvas); three: the bundle's three.js; camera(): the editor camera.

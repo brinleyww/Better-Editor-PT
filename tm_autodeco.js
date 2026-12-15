@@ -2522,6 +2522,19 @@
     ui = null;
   }
 
+  // Plain mode (tm_menu.js setPlain) has no Auto deco: its scenery is new blocks. The style sheet there hides the tab.
+  self.addEventListener('be-plain', (e) => {
+    if (!e.detail || !ui) return;
+    try {
+      stopPick(false);
+      ui.panel.hidden = true;
+      ask(null);
+      refresh();
+    } catch (err) {
+      console.warn('Auto deco:', err);
+    }
+  });
+
   // Opens and closes with the editor's own tools (tm_tools.js), which tools/patch.js hooks into the editor, after the
   // Assets tab (tm_assets.js) so it sits beside it.
   const tools = self.TM.tools;

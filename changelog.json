@@ -1,5 +1,13 @@
 [
     {
+        "id": 53,
+        "version": "35.39",
+        "changes": [
+            "Turn off Better Editor in NSWS now keeps this editor and its tools (Select, cut and copy, Runs, From checkpoint) and only hides what the main game can't load: the new blocks, the fine grid, the 45 degree step, checkpoint colours, Assets and Auto deco",
+            "With it off, a track that already has Better Editor blocks shows a note that its code won't load in the main game"
+        ]
+    },
+    {
         "id": 52,
         "version": "35.38",
         "changes": [

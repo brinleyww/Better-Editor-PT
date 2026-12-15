@@ -527,10 +527,13 @@
             f = document.createElement("img");
           ((f.src = "images/grid_large.svg"),
             (self.__beGridFine = !1),
+            (self.__beGridPlain = () => {
+              self.__beGridFine && ((self.__beGridFine = !1), (f.src = "images/grid_small.svg"), o(d));
+            }),
             g.appendChild(f),
             g.addEventListener("click", () => {
               (e.playUIClick(),
-                d ? ((d = !1), (self.__beGridFine = !1)) : self.__beGridFine ? ((d = !0), (self.__beGridFine = !1)) : (self.__beGridFine = !0),
+                d ? ((d = !1), (self.__beGridFine = !1)) : self.__beGridFine || self.__bePlain ? ((d = !0), (self.__beGridFine = !1)) : (self.__beGridFine = !0),
                 (f.src = d ? "images/grid_large.svg" : self.__beGridFine ? "images/grid_fine.svg" : "images/grid_small.svg"),
                 o(d));
             }),
@@ -605,6 +608,10 @@
                     (self.__beRot45 = !self.__beRot45),
                     (label.innerHTML = (self.__beRot45 ? "45°" : "90°") + "<small>step</small>"),
                     step.classList.toggle("selected", self.__beRot45));
+                }),
+                (self.__beTurnPlain = () => {
+                  (self.__beRot45 && ((self.__beRot45 = !1), (label.innerHTML = "90°<small>step</small>"), step.classList.remove("selected")),
+                    (self.__beCupEditor?.turn() ?? 0) % 1 != 0 && r());
                 }),
                 row.appendChild(u),
                 row.appendChild(step),
@@ -2196,7 +2203,7 @@
                   !o.hasAttribute("src"))
                 )
                   if (t == at.A.Default) ((o.src = "images/empty.svg"), (o.className = ""));
-                  else if (self.TM.isCpColor(t)) ((o.src = self.TM.cpIcon(t)), (o.className = ""), (s.title = self.TM.cpName(t)));
+                  else if (self.TM.isCpColor(t)) ((o.src = self.TM.cpIcon(t)), (o.className = ""), (s.title = self.TM.cpName(t)), s.classList.add("be-cpc"));
                   else {
                     const n = (0, i.gn)(this, Jt, "f").getPart(e.id).colors.get(t);
                     if (null == n) throw new Error("Mesh is not loaded");
@@ -3798,6 +3805,9 @@
                 sound: () => (0, i.gn)(this, Kt, "m", si).call(this),
               },
               types: () => (0, i.gn)(this, Jt, "f"),
+              // Plain mode (tm_menu.js): the turn in hand, and a checkpoint colour in hand goes back to Default.
+              turn: () => (0, i.gn)(this, ln, "f"),
+              plainColour: () => self.TM.isCpColor((0, i.gn)(this, yn, "f")) && ((0, i.GG)(this, yn, at.A.Default, "f"), !0),
               choose: (id) => {
                 const g = (0, i.gn)(this, Gn, "f"),
                   n = g.findIndex((e) => e.id === id);

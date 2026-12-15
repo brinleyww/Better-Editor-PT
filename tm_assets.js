@@ -1137,6 +1137,8 @@ self.TM.assets = (() => {
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     if (!ui.box.hidden || picking || framing || ui.root.className !== 'editor-ui') return;
+    // Plain mode (tm_menu.js setPlain) has no assets: they are made of new blocks.
+    if (self.__bePlain) return;
     if (e.code === 'KeyB') {
       e.preventDefault();
       toggleTray();
@@ -1479,6 +1481,16 @@ self.TM.assets = (() => {
       return c.apply(this, arguments);
     };
   }
+
+  self.addEventListener('be-plain', (e) => {
+    if (!e.detail || !ui) return;
+    try {
+      ui.box.hidden || closeLibrary();
+      tray.open && toggleTray(false);
+    } catch (err) {
+      console.warn('assets:', err);
+    }
+  });
 
   return {
     // For tools/test/assets.mjs.

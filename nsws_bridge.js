@@ -785,7 +785,7 @@ ${S} .nl-load{display:none;}
             if (msg.assets === 1) assetsParent = true;
             if (lastSig === null) lastSig = signature();
             rowStyle();
-            post({ type: "ready", version: 10, reqId: msg.reqId, loaded: !!self.__beTrackStore && !!self.__beStartEditor, editing: !!self.__beEditorOpen, store: storeId() });
+            post({ type: "ready", version: 11, reqId: msg.reqId, loaded: !!self.__beTrackStore && !!self.__beStartEditor, editing: !!self.__beEditorOpen, store: storeId() });
             sendBlocks(true);
         } else if (msg.type === "library") {
             let need = [];
@@ -887,6 +887,16 @@ ${S} .nl-load{display:none;}
             // tm_select.js offers Royale spawns while Royale is picked.
             self.__beRoyale = mode === "royale";
             reply({ ok: true });
+        } else if (msg.type === "plain") {
+            // NSWS's "Turn off Better Editor": the tools stay, and nothing a stock track code can't carry is offered (tm_menu.js setPlain).
+            let ok = false;
+            try {
+                self.TM.ui.setPlain(!!msg.on);
+                ok = true;
+            } catch (err) {
+                console.warn("NSWS plain:", err);
+            }
+            reply({ ok, on: !!self.__bePlain, extended: !!currentTrack()?.code?.startsWith("PolyTrackBE") });
         } else if (msg.type === "dirty") {
             // Asked before NSWS reloads for an update. Watching someone build holds the player's own track aside.
             let dirty = true;

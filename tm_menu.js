@@ -237,6 +237,11 @@
 .editor-ui > .side > .side-panel .part-panel.tm .tm-grid button { margin: 0; }
 .part-panel.tm .tm-none { padding: 14px 4px; font-size: 18px; color: var(--text-color); opacity: 0.75; }
 .part-panel.tm .tm-group.off, .part-panel.tm .tm-grid button.off, .part-panel.tm .tm-heading.off { display: none; }
+html.be-plain .editor-ui > .side > .side-panel > .category-panel > button.tm-ext, html.be-plain .editor-ui > .side > .side-panel .part-panel.tm .tm-tabs button.tm-ext,
+html.be-plain .editor-side-toolbar-ui button.be-step, html.be-plain .be-as-tab, html.be-plain .be-as-tray, html.be-plain .be-as, html.be-plain .be-as-banner, html.be-plain .be-ad,
+html.be-plain .editor-ui > .side > .side-panel > .color-panel button.be-cpc { display: none !important; }
+.be-plain-note { position: absolute; left: calc(8px + var(--safe-area-left, 0px)); top: 158px; z-index: 3; max-width: min(560px, calc(100% - 480px)); padding: 5px 14px; font-size: 17px; line-height: 21px;
+  color: var(--text-color); background-color: var(--surface-color); box-shadow: inset 0 -3px 0 #c98a1b; pointer-events: none; }
 .part-panel.tm .tm-head { position: relative; }
 .editor-ui > .side > .side-panel .part-panel.tm .tm-grass { position: absolute; top: 5px; right: 6px; margin: 0; padding: 2px 8px 2px 6px; font: inherit; font-size: 15px; line-height: 20px;
   color: var(--text-color); pointer-events: auto; }
@@ -309,7 +314,8 @@
         search.value = '';
         setTab(state, t);
       });
-      if (t != 'Recent') b.classList.add('empty');
+      // tm-ext: no stock block on this tab (yet), so plain mode hides it.
+      if (t != 'Recent') b.classList.add('empty', 'tm-ext');
       tabs.appendChild(b);
       state.tabButtons.set(t, b);
       return b;
@@ -378,7 +384,7 @@
         let subAny = false;
         for (const b of s.grid.children) {
           const e = b.__tm;
-          const match = words.length ? words.every((w) => e.hay.includes(w)) : t == state.tab;
+          const match = !gone(e) && (words.length ? words.every((w) => e.hay.includes(w)) : t == state.tab);
           b.classList.toggle('off', !match);
           if (match) {
             subAny = true;
@@ -418,7 +424,8 @@
     let n = 0;
     for (const st of panels.values()) {
       if (st == state || !catButtons.has(catOf(st))) continue;
-      const hits = st.entries.filter((e) => words.every((w) => e.hay.includes(w)));
+      if (plain() && st.f != ROAD) continue;
+      const hits = st.entries.filter((e) => !gone(e) && words.every((w) => e.hay.includes(w)));
       if (!hits.length || n >= OTHERS_MAX) continue;
       const h = document.createElement('div');
       h.className = 'tm-heading';
@@ -475,7 +482,7 @@
     let n = 0;
     for (const id of loadRecent()) {
       const o = owner.get(id);
-      if (!o || o.state != state) continue;
+      if (!o || o.state != state || gone(o.entry)) continue;
       const src = o.entry.button;
       const b = document.createElement('button');
       const img = document.createElement('img');
@@ -499,6 +506,76 @@
     }
     state.recentCount = n;
     g.appendChild(grid);
+  }
+
+  // ---- Plain mode -------------------------------------------------------------------------------------------------
+  // Not So Weekly Shorts' "Turn off Better Editor": the editor keeps its tools (Select, cut and copy, the driving line,
+  // Test from a checkpoint) but offers nothing a stock PolyTrack2 code cannot carry, so the track's code still loads in
+  // the main game. Gone while it is on: every new block (the surface categories and the Road browser's kit shapes),
+  // the fine grid step and the 45 degree step (112.bundle.js), checkpoint colours, Royale spawn picks (tm_select.js),
+  // Assets and Auto deco, which place new blocks. A track that already has such things keeps them, with a note.
+  const plain = () => !!self.__bePlain;
+  const gone = (e) => plain() && e.part.f != ROAD;
+  let plainNote = null,
+    plainTimer = null;
+  function checkPlainNote() {
+    let ext = false;
+    try {
+      ext = plain() && !!self.__beCupEditor?.scene().getTrackData().hasExtendedParts();
+    } catch {}
+    const root = ext ? document.querySelector('#ui > .editor-ui') : null;
+    if (!root) return void (plainNote?.remove(), (plainNote = null));
+    if (plainNote?.parentNode == root) return;
+    plainNote?.remove();
+    plainNote = document.createElement('div');
+    plainNote.className = 'be-plain-note';
+    plainNote.textContent = "This track has Better Editor blocks or turns, so its code won't load in the main game. Turn Better Editor on to change them.";
+    root.appendChild(plainNote);
+  }
+  function setPlain(v) {
+    v = !!v;
+    if (plain() == v) return;
+    self.__bePlain = v;
+    document.documentElement.classList.toggle('be-plain', v);
+    if (v) {
+      endRandom();
+      try {
+        self.__beGridPlain?.();
+        self.__beTurnPlain?.();
+      } catch (e) {
+        console.warn('plain mode:', e);
+      }
+      // A new block in hand, or a surface's browser left open, gives way to the stock straight.
+      const o = selectedId != null ? owner.get(asGrassy(selectedId)) : null;
+      const open = [...panels.values()].some((st) => st.f != ROAD && FAMILIES[st.f] != 'RoadKit' && !st.panel.classList.contains('hidden'));
+      if (open || (o ? gone(o.entry) : selectedId != null && self.TM.isTM(selectedId))) {
+        const id = self.TM.stockIds.get('Straight');
+        try {
+          id != null && self.__beCupEditor?.choose(id);
+        } catch (e) {
+          console.warn('plain mode:', e);
+        }
+      }
+      // A checkpoint colour in hand goes back to Default; picking the block again repaints its colour buttons.
+      try {
+        self.__beCupEditor?.plainColour() && selectedId != null && choose(selectedId);
+      } catch (e) {
+        console.warn('plain mode:', e);
+      }
+    }
+    for (const st of panels.values()) {
+      if (v && st.f == ROAD && st.tab != 'Recent' && st.tabButtons.get(st.tab)?.classList.contains('tm-ext')) {
+        st.search.value = '';
+        setTab(st, ROAD_TABS[0]);
+      } else {
+        if (st.tab == 'Recent') fillRecent(st);
+        applyFilter(st);
+      }
+    }
+    clearInterval(plainTimer);
+    plainTimer = v ? setInterval(checkPlainNote, 1500) : null;
+    checkPlainNote();
+    self.dispatchEvent(new CustomEvent('be-plain', { detail: v }));
   }
 
   const SURFACE_NAMES = { ...FAMILIES.map((n) => (n == 'RoadKit' ? 'Road' : n)), [ROAD]: 'Road' };
@@ -530,7 +607,9 @@
       if (!state.title.textContent) state.title.textContent = SURFACE_NAMES[part.f] + ' blocks';
       const s = group(state, part.t, part.s);
       // A tab the table's list does not name still gets a button, at the end, so its blocks can be reached.
-      (state.tabButtons.get(part.t) ?? state.tabButton(part.t)).classList.remove('empty');
+      const tabBtn = state.tabButtons.get(part.t) ?? state.tabButton(part.t);
+      tabBtn.classList.remove('empty');
+      part.f == ROAD && tabBtn.classList.remove('tm-ext');
       const label = describe(part);
       const entry = { part, button, image, label, hay: (part.l + ' ' + part.s + ' ' + part.t).toLowerCase() };
       button.__tm = entry;
@@ -547,6 +626,8 @@
       owner.set(part.i, { state, entry });
       seen.observe(button);
       if (state.entries.length == 1) setTab(state, part.t);
+      // Plain mode: the new blocks stay out of sight as they arrive.
+      else if (plain() && !state.refilter) ((state.refilter = true), queueMicrotask(() => ((state.refilter = false), applyFilter(state))));
     },
     // Keeps the visible tab on the selected block, including when the pipette picks one from the track.
     onSelect(part) {
@@ -629,8 +710,11 @@
           seen.observe(e.button);
         }
     },
+    setPlain,
     labelCategory(button, category) {
       catButtons.set(+category, button);
+      // Plain mode hides the surface categories; the road kit's blocks share the stock Road browser.
+      +category >= 9 && FAMILIES[category - 9] != 'RoadKit' && button.classList.add('tm-ext');
       const name = CATEGORY_NAMES[category];
       if (!name || button.querySelector('.tm-cat-label')) return;
       const l = document.createElement('span');
