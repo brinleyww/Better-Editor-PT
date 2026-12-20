@@ -36,8 +36,8 @@ await c.sleep(1500); // the worker's Init needs a moment in rigs (see the editor
 
 // A start and 16 straights down -z; the block stands on the road 40 tiles (200 units) ahead.
 const road = [{ n: 'Start', x: 0, y: 0, z: 0 }, ...Array.from({ length: 16 }, (_, i) => ({ n: 'Straight', x: 0, y: 0, z: -4 * (i + 1) }))];
-// Blocks a car drives through (nothing solid).
-const THROUGH = new Set(['Tuft']);
+// Blocks a car drives through (nothing solid, or nothing solid where the car is).
+const THROUGH = new Set(['Tuft', 'Lights', 'LightsOver', 'CandyArch', 'BalloonArch', 'Bunting']); // and the festive arches and strings over the road
 const AT = -200,
   FRAMES = 9000;
 const drive = async (extra) => (await c.evaluate(`__run(${JSON.stringify([...road, ...extra])},${FRAMES})`)).map(([f, v, x, y, z]) => ({ f, v, x, y, z }));

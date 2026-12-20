@@ -248,6 +248,11 @@ html.be-plain .editor-ui > .side > .side-panel > .color-panel button.be-cpc { di
 .part-panel.tm .tm-grass::before { content: ''; display: inline-block; width: 13px; height: 13px; margin-right: 6px; vertical-align: -2px; border: 2px solid currentColor; box-sizing: border-box; }
 .editor-ui > .side > .side-panel .part-panel.tm .tm-grass.on { background-color: #2f7a45; }
 .part-panel.tm .tm-grass.on::before { background-color: #9be27a; box-shadow: inset 0 0 0 2px #2f7a45; }
+.editor-ui > .side > .side-panel .part-panel.tm .tm-grid button[data-tm-limited] { position: relative; }
+.part-panel.tm .tm-grid button[data-tm-limited]::after { content: 'LIMITED'; position: absolute; left: 0; top: 0; padding: 0 4px 0 3px; font-size: 11px; line-height: 14px; letter-spacing: 0.5px;
+  color: #fff; background-color: #c8202a; box-shadow: inset 0 -2px 0 #8f1219; pointer-events: none; }
+.part-panel.tm .tm-tabs button.tm-limited::after { content: 'LIMITED'; display: block; width: max-content; margin-top: 3px; padding: 0 4px 0 3px; font-size: 11px; line-height: 14px; letter-spacing: 0.5px;
+  color: #fff; background-color: #c8202a; box-shadow: inset 0 -2px 0 #8f1219; }
 @media (max-width: 860px) { .editor-ui > .side > .side-panel > .part-panel.tm { width: 292px; } .part-panel.tm .tm-grid { grid-template-columns: repeat(2, 78px); } }
 `;
   document.head.appendChild(css);
@@ -450,6 +455,7 @@ html.be-plain .editor-ui > .side > .side-panel > .color-panel button.be-cpc { di
           }
         };
         b.appendChild(img);
+        e.part.lt && (b.dataset.tmLimited = '1');
         b.title = e.label;
         b.addEventListener('mouseenter', () => (state.name.textContent = e.label));
         b.addEventListener('click', () => {
@@ -498,6 +504,7 @@ html.be-plain .editor-ui > .side > .side-panel > .color-panel button.be-cpc { di
         orig.addEventListener('load', copy, { once: true });
       }
       b.appendChild(img);
+      o.entry.part.lt && (b.dataset.tmLimited = '1');
       b.title = o.entry.label;
       b.addEventListener('click', () => src.click());
       b.addEventListener('mouseenter', () => (state.name.textContent = o.entry.label));
@@ -582,10 +589,11 @@ html.be-plain .editor-ui > .side > .side-panel > .color-panel button.be-cpc { di
   // Category names under the editor's icons. Stock categories by their enum number, -1 is the eraser, kits from 9.
   const CATEGORY_NAMES = { '-1': 'Erase', 0: 'Start & gates', 1: 'Road', 2: 'Turns', 3: 'Wide road', 4: 'Planes', 5: 'Blocks', 6: 'Wall track', 7: 'Pillars', 8: 'Signs' };
   FAMILIES.forEach((n, f) => (CATEGORY_NAMES[9 + f] = n));
+  // Limited (part.lt): an event's block, marked in the menu with a LIMITED tag on its square and its tab.
   const describe = (p) => {
     if (!p.b) return SURFACE_NAMES[p.f] + ': ' + p.l;
     const size = (a) => Math.round((p.b[1][a] - p.b[0][a]) / 5) || 1;
-    return SURFACE_NAMES[p.f] + ': ' + p.l + ' (' + Math.max(1, Math.round(size(0) / 4)) + 'x' + Math.max(1, Math.round(size(2) / 4)) + ', ' + size(1) + ' high)';
+    return SURFACE_NAMES[p.f] + ': ' + p.l + ' (' + Math.max(1, Math.round(size(0) / 4)) + 'x' + Math.max(1, Math.round(size(2) / 4)) + ', ' + size(1) + ' high)' + (p.lt ? ', limited' : '');
   };
 
   self.TM.ui = {
@@ -611,7 +619,9 @@ html.be-plain .editor-ui > .side > .side-panel > .color-panel button.be-cpc { di
       tabBtn.classList.remove('empty');
       part.f == ROAD && tabBtn.classList.remove('tm-ext');
       const label = describe(part);
-      const entry = { part, button, image, label, hay: (part.l + ' ' + part.s + ' ' + part.t).toLowerCase() };
+      const entry = { part, button, image, label, hay: (part.l + ' ' + part.s + ' ' + part.t + (part.lt ? ' limited' : '')).toLowerCase() };
+      // (a data attribute on the square: the editor rewrites a block button's class when the selection changes)
+      if (part.lt) ((button.dataset.tmLimited = '1'), tabBtn.classList.add('tm-limited'));
       button.__tm = entry;
       button.dataset.tm = part.i;
       button.title = label;

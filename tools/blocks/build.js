@@ -11,7 +11,7 @@ const { buildPipes } = require('./pipes');
 const { buildExtras } = require('./extras');
 const { buildStockBlocks, buildUnders } = require('./stockblocks');
 const { buildMagnet, MAGNET_MATS } = require('./magnet');
-const { buildScenery } = require('./scenery');
+const { buildScenery, buildFestive } = require('./scenery');
 const { loadStockParts } = require('./stock/parts');
 const { rasterTiles } = require('./geom');
 
@@ -253,12 +253,39 @@ const MATERIALS = litAll({
   // Bare rock (scenery.js bare twins): the up faces of a rock with its grass turned off, a sunlit shade of the rock.
   // Winter keeps its snow and the desert its sand. Added last.
   SceneRockBare: '#9c9993',
-}, [...STOCK_MATS, 'FinishBox', 'SceneWindow', 'CpJoinPost', 'CpJoinBanner', 'BoxSeamBlack']);
+  // Festive blocks (scenery.js buildFestive): Christmas and New Year colours that no colour slot repaints. Spark is a
+  // fairy light: a shade off SceneWindow in two channels, near enough that tm_lights.js makes it glow at night and far
+  // enough that it is not counted as a lamp, whether the page keeps colours linear (here) or as written (NSWS). Glow is SceneWindow's own colour, so it is a lamp too. The bulbs are as bright by day as
+  // the lit paint. Added last.
+  FestRed: '#c8202a',
+  FestRedB: '#a81a24',
+  FestGreen: '#1f8a3c',
+  FestGreenB: '#18702f',
+  FestBlue: '#2f6fd0',
+  FestBlueB: '#285fb4',
+  FestGold: '#e8b53a',
+  FestGoldB: '#c99a2c',
+  FestSilver: '#c9ced6',
+  FestSnow: '#f2f6fa',
+  FestSnowB: '#dde4ea',
+  FestOrange: '#e8792a',
+  FestGinger: '#a8642f',
+  FestGingerB: '#8a4f22',
+  FestFur: '#9a6b3f',
+  FestFurB: '#7d5530',
+  FestWire: '#2a2c30',
+  FestSpark: '#ffdb8c',
+  FestGlow: '#ffd98a',
+  FestBulbRed: '#ff3b30',
+  FestBulbGreen: '#35e06a',
+  FestBulbBlue: '#3d8bff',
+}, [...STOCK_MATS, 'FinishBox', 'SceneWindow', 'CpJoinPost', 'CpJoinBanner', 'BoxSeamBlack', 'FestSpark', 'FestGlow', 'FestBulbRed', 'FestBulbGreen', 'FestBulbBlue']);
 
 // Drawn but never collided with: the car sinks through water instead of driving on it, and drives through scenery's
 // tall grass (SceneGrass is only its blades) instead of stopping dead against it. An expandable checkpoint's arch is
 // drawn without the posts between pieces, so it never collides: a hidden post would stop a car in the middle of the gate.
-const NO_PHYSICS = ['Water', 'WaterSide', 'FxTurboB', 'FxSuperB', 'FxResetB', 'FxNoEngineB', 'FxNoBrakeB', 'FxNoSteerB', 'FxCruiseB', 'FxFragileB', 'FxReactorB', 'FxReactor2B', 'FxSlowB', 'FxUltraB', 'FxBumperB', 'FxBumper2B', 'VehGlyph', 'VehIconDark', 'VehSnowB', 'VehRallyB', 'VehDesertB', 'VehStadiumB', 'FinishBox', 'SceneGrass', 'CpJoinPost', 'CpJoinBanner', 'BoxSeam', 'BoxSeamBlack'];
+// Festive lights, their wires and firework sparks hang over the road, so they are drawn only too.
+const NO_PHYSICS = ['Water', 'WaterSide', 'FxTurboB', 'FxSuperB', 'FxResetB', 'FxNoEngineB', 'FxNoBrakeB', 'FxNoSteerB', 'FxCruiseB', 'FxFragileB', 'FxReactorB', 'FxReactor2B', 'FxSlowB', 'FxUltraB', 'FxBumperB', 'FxBumper2B', 'VehGlyph', 'VehIconDark', 'VehSnowB', 'VehRallyB', 'VehDesertB', 'VehStadiumB', 'FinishBox', 'SceneGrass', 'CpJoinPost', 'CpJoinBanner', 'BoxSeam', 'BoxSeamBlack', 'FestWire', 'FestSpark', 'FestGlow', 'FestBulbRed', 'FestBulbGreen', 'FestBulbBlue'];
 // Materials that drive as their own surface wherever they sit inside a part of another one (part.r regions):
 // penalty grass (2) and dirt verges (5).
 const REGION_U = { Grass: 2, GrassB: 2, DirtVerge: 5, DirtVergeB: 5 };
@@ -534,13 +561,13 @@ function main(stock) {
   const reg = fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, 'utf8')) : {};
   let nextId = Math.max(FIRST_ID - 1, ...Object.values(reg)) + 1;
   // New kits and sets go at the end: ids are handed out in this order the first time a block is built.
-  const parts = [...buildSurface('Plastic'), ...buildSurface('Wood'), ...buildShared(), ...buildIce(), ...buildSurface('Dirt'), ...buildSurface('Grass'), ...buildPipes(), ...buildExtras(), ...buildSurface('RoadKit'), ...buildStockBlocks(stock), ...buildMagnet(), ...buildScenery(), ...buildUnders(), ...buildChicaneGrass()];
+  const parts = [...buildSurface('Plastic'), ...buildSurface('Wood'), ...buildShared(), ...buildIce(), ...buildSurface('Dirt'), ...buildSurface('Grass'), ...buildPipes(), ...buildExtras(), ...buildSurface('RoadKit'), ...buildStockBlocks(stock), ...buildMagnet(), ...buildScenery(), ...buildUnders(), ...buildChicaneGrass(), ...buildFestive()];
   // Collision meshes: the same blocks built again without the surface patterns. The pattern strips are coplanar,
   // so they only cost the physics time; the plain mesh has the same shape with far fewer triangles.
   process.env.BE_PLAIN = '1';
   for (const k of Object.keys(require.cache)) if (k.includes(path.sep + 'blocks' + path.sep)) delete require.cache[k];
   const C = require('./catalog');
-  const plain = new Map([...C.buildSurface('Plastic'), ...C.buildSurface('Wood'), ...require('./shared').buildShared(), ...require('./ice').buildIce(), ...C.buildSurface('Dirt'), ...C.buildSurface('Grass'), ...require('./pipes').buildPipes(), ...require('./extras').buildExtras(), ...C.buildSurface('RoadKit'), ...require('./stockblocks').buildStockBlocks(stock), ...require('./magnet').buildMagnet(), ...require('./scenery').buildScenery(), ...require('./stockblocks').buildUnders(), ...C.buildChicaneGrass()].map((q) => [q.name, q.mesh]));
+  const plain = new Map([...C.buildSurface('Plastic'), ...C.buildSurface('Wood'), ...require('./shared').buildShared(), ...require('./ice').buildIce(), ...C.buildSurface('Dirt'), ...C.buildSurface('Grass'), ...require('./pipes').buildPipes(), ...require('./extras').buildExtras(), ...C.buildSurface('RoadKit'), ...require('./stockblocks').buildStockBlocks(stock), ...require('./magnet').buildMagnet(), ...require('./scenery').buildScenery(), ...require('./stockblocks').buildUnders(), ...C.buildChicaneGrass(), ...require('./scenery').buildFestive()].map((q) => [q.name, q.mesh]));
   delete process.env.BE_PLAIN;
   const seen = new Set();
   const matNames = Object.keys(MATERIALS),
@@ -655,6 +682,8 @@ function main(stock) {
     if (p.hidden) e.h = 1;
     // A rock's bare twin (scenery.js): the same rock with its grass off. The menu's grass toggle swaps between them.
     if (p.bareOf) e.bo = reg[p.bareOf];
+    // Limited: an event's block (scenery.js buildFestive). The menu marks it; it loads and drives like any other.
+    if (p.limited) e.lt = 1;
     if (p.detector) e.d = p.detector;
     if (p.startOffset) e.o = p.startOffset;
     if (p.fx) e.x = p.fx;

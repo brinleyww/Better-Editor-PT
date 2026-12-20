@@ -1,5 +1,14 @@
 [
     {
+        "id": 54,
+        "version": "35.40",
+        "changes": [
+            "34 limited Christmas and New Year scenery blocks, in a new Festive tab under Scenery with a LIMITED tag on each: Christmas trees, presents, a snowman, candy canes and a candy cane arch, a sleigh, a reindeer, a gingerbread house, the North Pole, strings of lights, an igloo, snow piles, fireworks, a 2027 sign, a New Year ball, balloons and a balloon arch, bunting and a clock at five to midnight",
+            "Their lights glow at night, the coloured bulbs and firework sparks in their own colours, and a few light the ground. Strings of lights, bunting lines and fireworks in the sky never block a car",
+            "Presents, balloons, baubles and the sleigh take the custom colours"
+        ]
+    },
+    {
         "id": 53,
         "version": "35.39",
         "changes": [

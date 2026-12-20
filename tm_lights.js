@@ -3,9 +3,11 @@
 // Editor's tm_lights.js and Not So Weekly Shorts' mod/nsws_nightlights.js: keep them identical.
 // No three.js lights are added (their count is part of every shader program's key, so a lamp coming into view would
 // rebuild them all): the block and ground materials get a short loop over the nearest lamps instead, fed by uniforms.
+// Coloured lights (the festive blocks' bulbs and firework sparks: TINT_HEX) glow in their own colour and light nothing.
 (function () {
   'use strict';
   const KEY_HEX = '#ffd98a'; // SceneWindow (BE tools/blocks/build.js); no colour slot repaints it
+  const TINT_HEX = ['#ff3b30', '#35e06a', '#3d8bff']; // FestBulbRed, FestBulbGreen, FestBulbBlue (the same file)
   const MAX_DRAWN = 12; // lamps the materials light at once
   const MAX_NEAR = 24; // lamps kept for the page's own effects (Prism's halos), nearest first
   const RANGE = 300; // lamps further than this from the camera are left out
@@ -13,9 +15,16 @@
   const LIGHT = [1.7, 1.2, 0.62]; // a lamp's light: the paint's colour, a little whiter
 
   const key = [1, 0.694, 0.254];
+  // the same colours as the renderer has them (linear), so they are right before the first part is built
+  const linear = (hex) => [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  const tints = new Float32Array(TINT_HEX.flatMap(linear));
   const U = {
     nlGlow: { value: 0 },
     nlKey: { value: key },
+    nlTint: { value: tints },
     nlCount: { value: 0 },
     nlPos: { value: new Float32Array(MAX_DRAWN * 4) },
     nlCol: { value: new Float32Array(MAX_DRAWN * 3) },
@@ -33,6 +42,7 @@
   const FRAG_DECL = `varying vec3 nlWorld;
     uniform float nlGlow;
     uniform vec3 nlKey;
+    uniform vec3 nlTint[${TINT_HEX.length}];
     uniform int nlCount;
     uniform vec4 nlPos[${MAX_DRAWN}];
     uniform vec3 nlCol[${MAX_DRAWN}];
@@ -40,13 +50,23 @@
   const FRAG_BODY = `#include <emissivemap_fragment>
     if (nlGlow > 0.0) {
       bool nlLit = false;
+      bool nlOwn = false;
       #ifdef USE_COLOR
         vec3 nlOff = vColor.rgb - nlKey;
         nlLit = dot(nlOff, nlOff) < 0.0005;
+        for (int nlT = 0; nlT < ${TINT_HEX.length}; nlT++) {
+          vec3 nlD = vColor.rgb - nlTint[nlT];
+          if (dot(nlD, nlD) < 0.0005) nlOwn = true;
+        }
       #endif
       if (nlLit) {
         // a warm pane, kept under white so it stays yellow where nothing blooms it
         totalEmissiveRadiance += vec3(1.12, 0.86, 0.46) * nlGlow;
+      } else if (nlOwn) {
+        // a coloured bulb: its own colour, lit from inside
+        #ifdef USE_COLOR
+          totalEmissiveRadiance += vColor.rgb * (1.15 * nlGlow);
+        #endif
       } else if (nlCount > 0) {
         vec3 nlN = normalize(cross(dFdx(nlWorld), dFdy(nlWorld)));
         if (dot(nlN, nlWorld - cameraPosition) > 0.0) nlN = -nlN;
@@ -129,6 +149,7 @@
     if (l) geom.userData.nightLights = l;
     const k = rgb(KEY_HEX);
     ((key[0] = k[0]), (key[1] = k[1]), (key[2] = k[2]));
+    TINT_HEX.forEach((h, i) => tints.set(rgb(h), i * 3));
     return geom;
   }
   // local lamps through a column-major 4x4 (a part's matrix), appended to out
