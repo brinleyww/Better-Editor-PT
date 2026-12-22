@@ -126,7 +126,7 @@
             const rec = car.getRecording?.();
             const parsed = self.__beTrackData?.fromExportString(code);
             if (!rec || !parsed) return;
-            post({ type: "run", trackId: parsed.trackData.getId(), be: code.startsWith("PolyTrackBE"), frames, recording: rec.serialize(), physics });
+            post({ type: "run", trackId: parsed.trackData.getId(), be: code.startsWith("PolyTrackBE"), frames, recording: rec.serialize(), physics, wheel: rec.nswsWheel?.used ? { raw: rec.nswsWheel.raw, full: rec.nswsWheel.full } : null });
         } catch (e) {
             console.warn(e);
         }
@@ -845,6 +845,10 @@ ${S} .nl-load{display:none;}
             editTrack(str(msg.name), !!msg.force, !!msg.fresh, str(msg.key), str(msg.code)).then(reply, () => reply({ ok: false, error: "The editor couldn't open that track." }));
         } else if (msg.type === "current") {
             reply({ track: currentTrack(), key: library ? self.__beOpenKey ?? null : undefined });
+        } else if (msg.type === "pad") {
+            // The controller's ring goes up into NSWS's bar (tm_pad.js), which says here when it is back.
+            self.__bePadOff = !msg.on;
+            self.__bePadBar = () => post({ type: "pad" });
         } else if (msg.type === "pause") {
             setPaused(!!msg.paused);
             // Put away while watching someone build: the player's own track comes back first.

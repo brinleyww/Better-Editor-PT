@@ -1122,6 +1122,11 @@
                 // A car held by Get ready (tm_tools.js) sends the same frame again: recorded once.
                 (0, l.gn)(this, te, "f").frames > n.frames &&
                 (0, l.gn)(this, re, "f").recordFrame(n.frames, (0, l.gn)(this, te, "f").controls),
+                null == n.finishFrames &&
+                (0, l.gn)(this, te, "f").hasStarted &&
+                (0, l.gn)(this, te, "f").frames > n.frames &&
+                (0, l.gn)(this, ie, "f") &&
+                window.__nswsGamepad?.recordWheel((0, l.gn)(this, re, "f"), n.frames),
               (0, l.gn)(this, te, "f").nextCheckpointIndex > n.nextCheckpointIndex)
             ) {
               this.notificationAudioEnabled && (0, l.gn)(this, D, "m", Ke).call(this);
@@ -3950,6 +3955,11 @@
                 (0, p.GG)(this, o, e.down, "f"),
                 (0, p.GG)(this, l, e.left, "f"),
                 (0, p.GG)(this, c, e.reset, "f")));
+          }
+          recordWheel(e, deg, full, steering) {
+            const w = (this.nswsWheel ??= { raw: [], used: !1, full });
+            steering && (w.used = !0);
+            (!w.raw.length || e >= w.raw.at(-1)[0] + 20) && w.raw.push([e, Math.round(deg)]);
           }
           recordFrame(e, t) {
             if (e > r.maxFrames) throw new Error("Frame number exceeds maximum frame count.");
@@ -43390,6 +43400,8 @@
             Gt.set(this, void 0),
             Ft.set(this, void 0),
             Ot.set(this, []),
+            (window.__nswsKeyBindings = { settings: () => e }),
+            window.__nswsGamepad?.controls(this),
             window.addEventListener(
               "keydown",
               (0, R.GG)(
@@ -43479,7 +43491,8 @@
           t >= 0 && (0, R.gn)(this, Ot, "f").splice(t, 1);
         }
         dispose() {
-          (window.removeEventListener("keydown", (0, R.gn)(this, Gt, "f")),
+          (window.__nswsGamepad?.controlsGone(this),
+            window.removeEventListener("keydown", (0, R.gn)(this, Gt, "f")),
             window.removeEventListener("keyup", (0, R.gn)(this, Ft, "f")));
         }
         getControls() {
@@ -61933,7 +61946,7 @@
         (Qu = new WeakMap()),
         (Vu = new WeakSet()),
         (Xu = function () {
-          return Math.max(0.01, Math.min(1, Math.min(window.innerWidth, 1.4375 * window.innerHeight) / 1150));
+          return Math.max(self.__beUiFloor || 0.01, Math.min(1, Math.min(window.innerWidth, 1.4375 * window.innerHeight) / 1150));
         }),
         (Yu = function () {
           const e = (0, R.gn)(this, Vu, "m", Xu).call(this);
@@ -64095,8 +64108,8 @@
                 for (const e of (0, R.gn)(this, ug, "f")) e((0, R.gn)(this, dg, "f"));
               }
             }),
-            window.addEventListener("keydown", () => {
-              if ((0, R.gn)(this, dg, "f")) {
+            window.addEventListener("keydown", (e) => {
+              if (e.isTrusted && (0, R.gn)(this, dg, "f")) {
                 (0, R.GG)(this, dg, !1, "f");
                 for (const e of (0, R.gn)(this, ug, "f")) e((0, R.gn)(this, dg, "f"));
               }

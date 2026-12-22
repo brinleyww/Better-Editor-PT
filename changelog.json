@@ -1,5 +1,14 @@
 [
     {
+        "id": 55,
+        "version": "35.41",
+        "changes": [
+            "Phones: hold buttons to place, rotate, erase and cancel, menus sized for small screens, and a block list that folds away while you build upright",
+            "Controllers: the left stick moves, the right stick turns, the triggers zoom, A places, X erases, Y rotates, B puts away, LB and RB change the height, D-pad left and right undo and redo. D-pad up opens the blocks, View the menus, and Menu starts a Test",
+            "Tests can be driven with a controller or a steering wheel, with the same bindings as Not So Weekly Shorts"
+        ]
+    },
+    {
         "id": 54,
         "version": "35.40",
         "changes": [

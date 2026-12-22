@@ -2296,7 +2296,7 @@
                 : null != beW
                   ? (beW.__beFine ??= beW.parts.every((p) => self.TM.fineOk(p.id)))
                   : self.TM.fineOk((0, i.gn)(this, Gn, "f")[(0, i.gn)(this, xn, "f")]?.id));
-          if ((0, i.gn)(this, ie, "f").touchEnabled)
+          if ((0, i.gn)(this, ie, "f").touchEnabled || self.__bePadAim)
             t = new w.Pq0(
               (0, i.gn)(this, De, "f").target.x / W.A.partSize,
               (0, i.gn)(this, De, "f").target.y / W.A.partSize,
@@ -3805,6 +3805,69 @@
                 sound: () => (0, i.gn)(this, Kt, "m", si).call(this),
               },
               types: () => (0, i.gn)(this, Jt, "f"),
+              // The editor's hand without a mouse or keyboard: the touch buttons (tm_touch.js) and a controller (tm_pad.js).
+              // Both aim at the middle of the view.
+              hand: {
+                kind: () =>
+                  (0, i.gn)(this, An, "f") || (0, i.gn)(this, Mn, "f")
+                    ? "area"
+                    : null != (0, i.gn)(this, Wn, "f")
+                      ? "paste"
+                      : null == (0, i.gn)(this, xn, "f")
+                        ? "none"
+                        : null == (0, i.gn)(this, Gn, "f")[(0, i.gn)(this, xn, "f")].id
+                          ? "erase"
+                          : "part",
+                corner: () => null != (0, i.gn)(this, En, "f"),
+                use: (on) => {
+                  (0, i.GG)(this, nn, on, "f");
+                },
+                tap: () => (0, i.gn)(this, Zt, "f").canvas.dispatchEvent(new MouseEvent("click")),
+                erase: (on) => {
+                  (0, i.GG)(this, en, on, "f");
+                },
+                eraser: () => ((0, i.gn)(this, Kt, "m", Qn).call(this, null), (0, i.gn)(this, Kt, "m", $n).call(this, (0, i.gn)(this, Gn, "f").findIndex((e) => null == e.id))),
+                cancel: () =>
+                  (0, i.gn)(this, An, "f") || (0, i.gn)(this, Mn, "f")
+                    ? ((0, i.GG)(this, An, !1, "f"), (0, i.GG)(this, Mn, !1, "f"), (0, i.GG)(this, En, null, "f"), !0)
+                    : null != (0, i.gn)(this, Wn, "f")
+                      ? ((0, i.GG)(this, Wn, null, "f"), (0, i.gn)(this, Kt, "m", Jn).call(this), !0)
+                      : null != (0, i.gn)(this, xn, "f") && (self.__beCupEditor.select.hold(), !0),
+                rotate: () => {
+                  ((0, i.GG)(this, ln, self.TM.nextTurn((0, i.gn)(this, ln, "f"), !!self.__beRot45 && null == (0, i.gn)(this, Wn, "f")), "f"),
+                    ((0, i.gn)(this, Ge, "f").rotation = (0, i.gn)(this, ln, "f")),
+                    (0, i.gn)(this, Kt, "m", ni).call(this));
+                },
+                undo: () => (0, i.gn)(this, Kt, "m", Kn).call(this),
+                redo: () => (0, i.gn)(this, Kt, "m", Fn).call(this),
+                pick: () => (0, i.gn)(this, Kt, "m", Rn).call(this),
+                test: () => (0, i.gn)(this, Kt, "m", Hn).call(this),
+                height: (d) => {
+                  (0, i.GG)(this, Kt, Math.max(0, (0, i.gn)(this, Kt, "a", ti) + d * (self.__beGridFine ? 0.5 : 1)), "a", ei);
+                },
+                // Sideways and forwards (-1 to 1), turn and tilt (radians), and how many times as far away.
+                camera: (x, z, turn, tilt, zoom, seconds) => {
+                  const c = (0, i.gn)(this, qe, "f"),
+                    o = (0, i.gn)(this, De, "f"),
+                    v = new w.Pq0(x, 0, z).applyQuaternion(c.quaternion),
+                    flat = Math.hypot(v.x, v.z);
+                  if (flat > 1e-6) {
+                    const by = (1.6 * o.getDistance() * seconds * Math.min(1, Math.hypot(x, z))) / flat;
+                    (c.position.set(c.position.x + v.x * by, c.position.y, c.position.z + v.z * by),
+                      o.target.set(o.target.x + v.x * by, o.target.y, o.target.z + v.z * by));
+                  }
+                  const d = c.position.clone().sub(o.target),
+                    far = Math.max(o.minDistance, Math.min(o.maxDistance, d.length() * zoom)),
+                    a = Math.atan2(d.z, d.x) + turn,
+                    b = Math.max(0.02, Math.min(Math.PI / 2 - 0.001, Math.asin(d.y / d.length()) + tilt));
+                  (c.position.set(
+                    o.target.x + Math.cos(b) * Math.cos(a) * far,
+                    o.target.y + Math.sin(b) * far,
+                    o.target.z + Math.cos(b) * Math.sin(a) * far,
+                  ),
+                    o.update());
+                },
+              },
               // Plain mode (tm_menu.js): the turn in hand, and a checkpoint colour in hand goes back to Default.
               turn: () => (0, i.gn)(this, ln, "f"),
               plainColour: () => self.TM.isCpColor((0, i.gn)(this, yn, "f")) && ((0, i.GG)(this, yn, at.A.Default, "f"), !0),
