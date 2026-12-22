@@ -20,6 +20,125 @@
         // And the degrees saved for a turn.
         degrees: turn => turn ? Math.sign(turn) * Math.round(1.8 + Math.abs(turn) * (501 - 1.8)) : 0
     };
+
+    // The wheel and the stick in the input display beside the keys (main.bundle.js), drawn the same in exported videos
+    // (mod/nsws_cinematic.js). Both are in a 120 x 120 box around 0, 0, and an arc round the edge shows how far left or right:
+    // the wheel's turn up to half a turn, and the stick's steering, full steering reaching the bottom.
+    const WHEEL_TINT = "#8fe3ff", STICK_TINT = "#c6b3ff", MARK = "#ff6b6b";
+    // A point r from the middle, a degrees clockwise from the top.
+    const at = (r, a) => [r * Math.sin(a * Math.PI / 180), -r * Math.cos(a * Math.PI / 180)];
+    // The arc from the top to a degrees (clamped to a half turn each way), or "" for none.
+    function arcPath(r, a) {
+        a = Math.max(-179.5, Math.min(179.5, a));
+        if (Math.abs(a) < 0.5) return "";
+        const [x, y] = at(r, a);
+        return "M0 " + -r + "A" + r + " " + r + " 0 0 " + (a > 0 ? 1 : 0) + " " + x.toFixed(2) + " " + y.toFixed(2);
+    }
+    const grip = from => {
+        const [x0, y0] = at(40, from), [x1, y1] = at(40, from + 60);
+        return "M" + x0.toFixed(2) + " " + y0.toFixed(2) + "A40 40 0 0 1 " + x1.toFixed(2) + " " + y1.toFixed(2);
+    };
+    const WHEEL = {
+        rim: "M-40 0A40 40 0 1 1 40 0A40 40 0 1 1 -40 0",
+        grips: grip(60) + grip(240),
+        spokes: "M-37 4H-15L-8 14H8L15 4H37M0 14V37",
+        hub: "M-11 0A11 11 0 1 1 11 0A11 11 0 1 1 -11 0"
+    };
+    const label = (side, text) => side < 0 ? "\u25c0 " + text : side > 0 ? text + " \u25b6" : text;
+    window.__nswsSteerDraw = {
+        wheelSvg: '<svg viewBox="-60 -60 120 120">' +
+            '<circle r="54" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="4"/>' +
+            '<path class="arc" fill="none" stroke="' + WHEEL_TINT + '" stroke-width="4" stroke-linecap="round"/>' +
+            '<g class="turn">' +
+            '<path d="' + WHEEL.rim + '" fill="none" stroke="#fff" stroke-width="8"/>' +
+            '<path d="' + WHEEL.grips + '" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"/>' +
+            '<path d="' + WHEEL.spokes + '" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>' +
+            '<path d="' + WHEEL.hub + '" fill="#fff"/><circle r="5" fill="rgba(0,0,0,.25)"/>' +
+            '<rect x="-4" y="-46" width="8" height="12" rx="2" fill="' + MARK + '"/></g></svg>',
+        stickSvg: '<svg viewBox="-60 -60 120 120">' +
+            '<circle r="54" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="4"/>' +
+            '<path class="arc" fill="none" stroke="' + STICK_TINT + '" stroke-width="4" stroke-linecap="round"/>' +
+            '<circle r="45" fill="rgba(0,0,0,.25)" stroke="rgba(255,255,255,.3)" stroke-width="3"/>' +
+            '<path d="M-31 0H31" stroke="rgba(255,255,255,.18)" stroke-width="6" stroke-linecap="round"/>' +
+            '<path d="M0 -8V8" stroke="rgba(255,255,255,.4)" stroke-width="3"/>' +
+            '<g class="knob"><circle r="15" fill="#fff"/><circle r="8" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="3"/></g></svg>',
+        // deg: right is positive.
+        setWheel(svg, span, deg) {
+            svg.querySelector(".turn").setAttribute("transform", "rotate(" + deg.toFixed(1) + ")");
+            svg.querySelector(".arc").setAttribute("d", arcPath(54, deg));
+            span.textContent = label(Math.round(deg), Math.abs(Math.round(deg)) + "\u00b0");
+        },
+        // share: -1 (full left) to 1.
+        setStick(svg, span, share) {
+            share = Math.max(-1, Math.min(1, share));
+            svg.querySelector(".knob").setAttribute("transform", "translate(" + (30 * share).toFixed(1) + " 0)");
+            svg.querySelector(".arc").setAttribute("d", arcPath(54, 180 * share));
+            const pct = Math.round(100 * Math.abs(share));
+            span.textContent = label(pct ? Math.sign(share) : 0, pct + "%");
+        },
+        // The same on a canvas, already moved to the middle and scaled so the box is 120 wide.
+        paintWheel(g, deg) {
+            const stroke = (d, color, width) => {
+                g.strokeStyle = color;
+                g.lineWidth = width;
+                g.stroke(new Path2D(d));
+            };
+            g.lineCap = g.lineJoin = "round";
+            stroke("M0 -54A54 54 0 1 1 0 54A54 54 0 1 1 0 -54", "rgba(255,255,255,.15)", 4);
+            const arc = arcPath(54, deg);
+            arc && stroke(arc, WHEEL_TINT, 4);
+            g.save();
+            g.rotate(deg * Math.PI / 180);
+            g.lineCap = "butt";
+            stroke(WHEEL.rim, "#fff", 8);
+            g.lineCap = "round";
+            stroke(WHEEL.grips, "#fff", 13);
+            stroke(WHEEL.spokes, "#fff", 7);
+            g.fillStyle = "#fff";
+            g.fill(new Path2D(WHEEL.hub));
+            g.fillStyle = "rgba(0,0,0,.25)";
+            g.beginPath();
+            g.arc(0, 0, 5, 0, 2 * Math.PI);
+            g.fill();
+            g.fillStyle = MARK;
+            g.beginPath();
+            g.roundRect ? g.roundRect(-4, -46, 8, 12, 2) : g.rect(-4, -46, 8, 12);
+            g.fill();
+            g.restore();
+        },
+        paintStick(g, share) {
+            share = Math.max(-1, Math.min(1, share));
+            const x = 30 * share;
+            const circle = (r, fill, stroke, width) => {
+                g.beginPath();
+                g.arc(0, 0, r, 0, 2 * Math.PI);
+                fill && (g.fillStyle = fill, g.fill());
+                stroke && (g.strokeStyle = stroke, g.lineWidth = width, g.stroke());
+            };
+            const line = (d, color, width, cap) => {
+                g.lineCap = cap;
+                g.strokeStyle = color;
+                g.lineWidth = width;
+                g.stroke(new Path2D(d));
+            };
+            circle(54, null, "rgba(255,255,255,.15)", 4);
+            const arc = arcPath(54, 180 * share);
+            arc && line(arc, STICK_TINT, 4, "round");
+            circle(45, "rgba(0,0,0,.25)", "rgba(255,255,255,.3)", 3);
+            line("M-31 0H31", "rgba(255,255,255,.18)", 6, "round");
+            line("M0 -8V8", "rgba(255,255,255,.4)", 3, "butt");
+            g.save();
+            g.translate(x, 0);
+            circle(15, "#fff");
+            circle(8, null, "rgba(0,0,0,.18)", 3);
+            g.restore();
+        },
+        wheelLabel: deg => label(Math.round(deg), Math.abs(Math.round(deg)) + "\u00b0"),
+        stickLabel: share => {
+            const pct = Math.round(100 * Math.abs(share));
+            return label(pct ? Math.sign(share) : 0, pct + "%");
+        }
+    };
     if (!navigator.getGamepads) return;
     const KEY = "_nswsWheel";
     const DEFAULTS = { use: "auto", range: 900, full: 120, dead: 3, steer: null, up: null, down: null };
