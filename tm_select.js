@@ -640,6 +640,13 @@
     // For tools/test/select.mjs.
     state: () => ({ on, sel: sel ? desc(sel) : null, cands: cands.map(desc), hover: hoverMark?.userData.part ? desc(hoverMark.userData.part) : null, spawnMarks: spawnMarks.length }),
     select: (p) => (setOn(!0), select(p)),
+    // For a controller (tm_pad.js): what the keys do to the selected block.
+    has: () => !!sel,
+    remove: () => sel && remove(),
+    turn: () => sel && turn(),
+    take: () => sel && take(),
+    drop: () => sel && (select(null), !0),
+    nudge: (d) => sel && move(d),
     toggleSpawn,
     setOn: (v) => setOn(!!v),
     // Page px of a world point, for tests.
