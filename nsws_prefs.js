@@ -67,8 +67,8 @@
         localStorage.setItem("be_water_low", (water ? water[1] === "low" : low) ? "1" : "0");
     } catch {}
     merge(P + "key_bindings", prefs.keys);
-    // NSWS's controller bindings and steering wheel, for Tests (nsws_gamepad.js, nsws_wheel.js read them).
-    for (const [key, value] of [["_nswsPadBinds", prefs.pad], ["_nswsWheel", prefs.wheel]]) {
+    // NSWS's controller bindings, stick steering and steering wheel, for Tests (nsws_gamepad.js, nsws_wheel.js read them).
+    for (const [key, value] of [["_nswsPadBinds", prefs.pad], ["_nswsWheel", prefs.wheel], ["_nswsStick", prefs.stick]]) {
         if (value && typeof value === "object") write(key, value);
     }
 

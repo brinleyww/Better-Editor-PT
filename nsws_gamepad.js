@@ -1,7 +1,8 @@
 // Controller support (Gamepad API, standard layout, Xbox names). Driving goes straight into the race's controls;
 // respawn, restart, pause and the camera press a key they are bound to; Rocket League moves join that mod's inputs.
 // Every action takes two controller inputs, rebound in Settings > Controller. A steering wheel steers and brakes through
-// mod/nsws_wheel.js, and only its buttons are read here.
+// mod/nsws_wheel.js, and only its buttons are read here. A stick bound to both Turn left and Turn right taps like a wheel
+// (Stick steering below), unless a wheel is plugged in too.
 (function () {
     if (!navigator.getGamepads) return;
     const TRIGGER = 0.25, PICK = 0.6;
@@ -76,21 +77,82 @@
         return pads.find(p => !wheel()?.isWheel(p)) ?? pads[0] ?? null;
     }
     const isWheel = pad => !!wheel()?.isWheel(pad);
+
+    // ---- Stick steering: how far the stick is pushed becomes taps and holds, as a wheel's angle does ----
+    const STICK_KEY = "_nswsStick";
+    const STICK_DEFAULTS = { mode: "tap", dead: 15, full: 90 };
+    function loadStick() {
+        let s = null;
+        try {
+            s = JSON.parse(read(STICK_KEY, "null"));
+        } catch (e) {}
+        const c = Object.assign({}, STICK_DEFAULTS);
+        if (!s || typeof s !== "object") return c;
+        if (["tap", "plain"].includes(s.mode)) c.mode = s.mode;
+        if (Number.isInteger(s.dead) && s.dead >= 0 && s.dead <= 40) c.dead = s.dead;
+        if (Number.isInteger(s.full) && s.full >= 30 && s.full <= 100) c.full = s.full;
+        c.full = Math.max(c.full, c.dead + 10);
+        return c;
+    }
+    let stick = loadStick();
+    function saveStick() {
+        try {
+            localStorage.setItem(STICK_KEY, JSON.stringify(stick));
+        } catch (e) {}
+    }
+    // The sideways axis whose two ends are bound to Turn left and Turn right, or null.
+    function stickAxis() {
+        for (const k of binds.left) {
+            const m = /^a(\d+)-$/.exec(k ?? "");
+            if (m && binds.right.includes("a" + m[1] + "+")) return +m[1];
+        }
+        return null;
+    }
+    const stickSteers = pad => stick.mode === "tap" && !!pad && !isWheel(pad) && null != stickAxis() && !wheel()?.find();
+    // The turn (-1 to 1) for the stick at v, with the dead zone let go of a bit nearer the middle than it is left.
+    function stickTurnOf(v, wasTurning, cfg = stick) {
+        const m = Math.abs(v), dead = cfg.dead / 100, full = cfg.full / 100;
+        if (!(m > (wasTurning ? dead * 0.6 : dead))) return 0;
+        const d = Math.min(1, Math.max(0, m - dead * 0.6) / Math.max(0.01, full - dead * 0.6));
+        // A turn too small to show in the saved degrees steers nothing, so the recording says what was pressed.
+        return Math.abs(window.__nswsStick.degrees(d)) <= 3 ? 0 : Math.sign(v) * d;
+    }
+    let stickPulser = null, stickTurn = 0;
+    function readStick(now) {
+        const pad = firstPad(), i = stickAxis();
+        if (!stickSteers(pad)) return stickTurn = 0, stickPulser?.reset(), null;
+        const v = pad.axes[i] ?? 0;
+        // A stick still held from the menus waits to be let go, as a button does.
+        const turn = ignored.has("a" + i + (v < 0 ? "-" : "+")) ? 0 : stickTurnOf(v, stickTurn !== 0);
+        stickTurn = turn;
+        const side = (stickPulser ??= new (wheel().Pulser)()).step(turn, now);
+        return { up: false, down: false, left: side < 0, right: side > 0 };
+    }
+
     // The wheel's angle becomes taps much shorter than a screen frame apart, so it is read on a timer while racing.
+    // So does a stick that steers.
     const WHEEL_MS = 4;
     let wheelTimer = null;
     let padState = { up: false, right: false, down: false, left: false };
     let wheelState = null;
+    // What is recorded beside the keys: the wheel's degrees, or the stick's as a wheel with full steering at __nswsStick.FULL.
+    let analog = null;
     function readWheel() {
-        wheelState = capture || editorOpen() ? null : wheel()?.read() ?? null;
-        if (wheelState && (wheelState.up || wheelState.down || wheelState.left || wheelState.right)) padAt = performance.now();
+        const now = performance.now();
+        wheelState = analog = null;
+        if (!capture && !editorOpen()) {
+            wheelState = wheel()?.read(now) ?? null;
+            if (wheelState) analog = { deg: wheel().angle() ?? 0, full: wheel().full(), stick: false };
+            else if (wheelState = readStick(now)) analog = { deg: window.__nswsStick.degrees(stickTurn), full: window.__nswsStick.FULL, stick: true };
+        }
+        if (wheelState && (wheelState.up || wheelState.down || wheelState.left || wheelState.right)) padAt = now;
         const on = k => padState[k] || !!wheelState?.[k];
         write({ up: on("up"), right: on("right"), down: on("down"), left: on("left") });
     }
     function wheelLoop() {
-        const want = !!controls && !!wheel()?.find();
+        const want = !!controls && (!!wheel()?.find() || stickSteers(firstPad()));
         if (want === (null != wheelTimer)) return;
-        want ? wheelTimer = setInterval(readWheel, WHEEL_MS) : (clearInterval(wheelTimer), wheelTimer = null, wheelState = null);
+        want ? wheelTimer = setInterval(readWheel, WHEEL_MS) : (clearInterval(wheelTimer), wheelTimer = null, wheelState = analog = null, stickTurn = 0, stickPulser?.reset());
     }
     // The Custom Tracks editor covers the game and reads the controller itself.
     const editorOpen = () => !!document.querySelector("#nsws-editor:not(.hidden)");
@@ -159,7 +221,10 @@
         }
         // The ring in the menus has the controller (mod/nsws_padnav.js); what is held when it lets go isn't for the race.
         if (window.__nswsPadNav?.showing()) for (const k of allHeld(pad, 0.3)) MENU_INPUTS.has(k) && ignored.add(k);
-        const on = id => binds[id].some(k => k && !ignored.has(k) && held(pad, k));
+        // A stick that steers is read on the timer (readStick), so its ends don't also steer from here.
+        const axis = stickSteers(pad) ? "a" + stickAxis() : null;
+        const steerAxis = (id, k) => null != axis && (id === "left" || id === "right") && k.slice(0, -1) === axis;
+        const on = id => binds[id].some(k => k && !ignored.has(k) && !steerAxis(id, k) && held(pad, k));
         // A wheel that isn't laid out like a controller has other buttons where the triggers would be.
         const plain = isWheel(pad) && pad.mapping !== "standard";
         drive(plain ? { up: false, right: false, down: false, left: false } : { up: on("up"), right: on("right"), down: on("down"), left: on("left") });
@@ -178,7 +243,7 @@
         requestAnimationFrame(poll);
     }
     function release() {
-        wheelState = null;
+        wheelState = analog = null;
         drive({ up: false, right: false, down: false, left: false });
         for (const [, code] of keyCodes) key("keyup", code);
         keyCodes.clear();
@@ -266,13 +331,98 @@
         wrap.appendChild(b);
         row.appendChild(wrap);
         container.appendChild(row);
+        stickSettings(container, click);
         wheel()?.settings(container, click);
+    }
+
+    function stickSettings(container, click) {
+        const add = (label, ...controls) => {
+            const row = document.createElement("div");
+            row.className = "setting key-binding";
+            const p = document.createElement("p");
+            p.textContent = label;
+            const wrap = document.createElement("div");
+            wrap.className = "button-wrapper";
+            wrap.append(...controls);
+            row.append(p, wrap);
+            container.appendChild(row);
+        };
+        const button = (text, run) => {
+            const b = document.createElement("button");
+            b.className = "button";
+            b.textContent = text;
+            b.addEventListener("click", () => {
+                click?.();
+                run(b);
+            });
+            return b;
+        };
+        const h3 = document.createElement("h3");
+        h3.textContent = "Stick steering";
+        container.appendChild(h3);
+        const refresh = [];
+        const MODES = { tap: "Auto-tap", plain: "On or off" };
+        const mode = button(MODES[stick.mode], () => {
+            stick.mode = stick.mode === "tap" ? "plain" : "tap";
+            saveStick();
+            refresh.forEach(r => r());
+        });
+        refresh.push(() => mode.textContent = MODES[stick.mode]);
+        add("Stick steering", mode);
+        const stepper = (label, key, min, max) => {
+            const text = document.createElement("span");
+            text.style.cssText = "display:inline-block;align-self:center;min-width:80px;text-align:center;font-size:24px;color:var(--text-color);";
+            const show = () => text.textContent = stick[key] + "%";
+            const move = d => {
+                stick[key] = Math.min(max, Math.max(min, stick[key] + d));
+                // Full steering stays past the dead zone.
+                key === "dead" ? stick.full = Math.max(stick.full, stick.dead + 10) : stick.dead = Math.min(stick.dead, stick.full - 10);
+                saveStick();
+                refresh.forEach(r => r());
+            };
+            show();
+            refresh.push(show);
+            add(label, button("-", () => move(-5)), text, button("+", () => move(5)));
+        };
+        stepper("Dead zone", "dead", 0, 40);
+        stepper("Push for full steering", "full", 30, 100);
+        // What the stick would press now, on a pulser of its own so a race's isn't touched.
+        const live = document.createElement("div");
+        live.style.cssText = "display:flex;align-items:center;gap:14px;font-size:22px;color:var(--text-color);";
+        const icon = document.createElement("div");
+        icon.style.cssText = "width:56px;height:56px;";
+        icon.innerHTML = window.__nswsStick.ICON;
+        const text = document.createElement("span");
+        live.append(icon, text);
+        add("Test it here", live);
+        const pulser = new (wheel().Pulser)();
+        let turn = 0;
+        (function draw() {
+            if (!live.isConnected && draw.shown) return;
+            draw.shown ||= live.isConnected;
+            const pad = firstPad(), i = stickAxis();
+            const ok = !!pad && !isWheel(pad) && null != i;
+            const v = ok ? pad.axes[i] ?? 0 : 0;
+            turn = stick.mode === "tap" ? stickTurnOf(v, turn !== 0) : 0;
+            const side = stick.mode === "tap" ? pulser.step(turn, performance.now()) : 0;
+            icon.querySelector(".knob").setAttribute("cx", (Math.max(-1, Math.min(1, v)) * 22).toFixed(1));
+            text.textContent = !pad ? "Connect a controller and move the stick." : null == i ? "Turn left and Turn right aren't on the two sides of one stick." :
+                stick.mode !== "tap" ? "Pushed " + Math.round(Math.abs(v) * 100) + "%" :
+                [Math.round(Math.abs(v) * 100) + "% pushed", Math.round(Math.abs(turn) * 100) + "% steering", side < 0 && "Left", side > 0 && "Right"].filter(Boolean).join("  ");
+            requestAnimationFrame(draw);
+        })();
+        add("Stick settings", button("Reset to default", () => {
+            stick = Object.assign({}, STICK_DEFAULTS);
+            saveStick();
+            refresh.forEach(r => r());
+        }));
     }
 
     const nameOf = id => inputName(binds[id].find(Boolean)) || "(not bound)";
     window.__nswsGamepad = {
         reload() {
             binds = loadBinds();
+            stick = loadStick();
         },
         // A race's controls (main.bundle.js); what the controller holds is written into the new one.
         controls(c) {
@@ -283,12 +433,15 @@
         controlsGone(c) {
             c === controls && (controls = null, wheelLoop());
         },
-        // The wheel in a run's recording (main.bundle.js), and its angle for the input display. Only while one is driving.
+        // The wheel or steering stick in a run's recording (main.bundle.js), and where it is for the input display. Only
+        // while one is driving.
         recordWheel(recording, frame) {
-            if (null == wheelTimer || !wheelState) return;
-            recording.recordWheel(frame, wheel().angle() ?? 0, wheel().full(), wheelState.left || wheelState.right);
+            if (null == wheelTimer || !analog) return;
+            recording.recordWheel(frame, analog.deg, analog.full, wheelState.left || wheelState.right);
         },
-        wheelAngle: () => null != wheelTimer && wheelState ? wheel().angle() : null,
+        wheelAngle: () => null != wheelTimer && analog && !analog.stick ? analog.deg : null,
+        // The steering stick's turn, -1 (full left) to 1.
+        stickTurn: () => null != wheelTimer && analog?.stick ? stickTurn : null,
         capturing: () => !!capture,
         // The controller was used more recently than the keyboard, mouse or touch: hints name its inputs.
         recent: () => padAt > otherAt,

@@ -8,6 +8,18 @@
         '<path d="M-6 -46H6V-38H-6Z" fill="#ff6b6b"/></svg>';
     // Replays and the owner's leaderboard marks draw it too, on devices with no controller support.
     window.__nswsWheelIcon = SVG;
+    // A controller's stick steers like a wheel (mod/nsws_gamepad.js) and is saved in the same channel, as the degrees of a
+    // wheel whose full steering is FULL. No wheel setting can be that (they move in tens), so a recording says which it was.
+    // proxy/src/wheel.js has the same number.
+    window.__nswsStick = {
+        FULL: 501,
+        ICON: '<svg viewBox="-50 -50 100 100"><circle r="42" fill="none" stroke="currentColor" stroke-width="7" opacity=".55"/>' +
+            '<path d="M-30 0H30" stroke="currentColor" stroke-width="5" opacity=".55"/><circle class="knob" r="20" fill="currentColor"/></svg>',
+        // A stick's turn (-1 to 1) from the degrees saved for it.
+        share: deg => Math.abs(deg) <= 3 ? 0 : Math.sign(deg) * Math.min(1, (Math.abs(deg) - 1.8) / (501 - 1.8)),
+        // And the degrees saved for a turn.
+        degrees: turn => turn ? Math.sign(turn) * Math.round(1.8 + Math.abs(turn) * (501 - 1.8)) : 0
+    };
     if (!navigator.getGamepads) return;
     const KEY = "_nswsWheel";
     const DEFAULTS = { use: "auto", range: 900, full: 120, dead: 3, steer: null, up: null, down: null };

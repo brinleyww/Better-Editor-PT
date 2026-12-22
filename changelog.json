@@ -1,5 +1,12 @@
 [
     {
+        "id": 56,
+        "version": "35.42",
+        "changes": [
+            "Tests steered with a controller's stick tap like a steering wheel, with the same Stick steering settings as Not So Weekly Shorts"
+        ]
+    },
+    {
         "id": 55,
         "version": "35.41",
         "changes": [
