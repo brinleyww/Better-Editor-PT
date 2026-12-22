@@ -149,8 +149,34 @@
         const on = k => padState[k] || !!wheelState?.[k];
         write({ up: on("up"), right: on("right"), down: on("down"), left: on("left") });
     }
+    // Official PolyTrack tracks and Kodub's community tracks keep vanilla rules: keyboard only. The race says which track
+    // it is (track() below); on one of those the controller and wheel don't drive, and a notice says why.
+    let raceTrack = null, vanilla = false, warned = null, noticeEl = null, noticeTimer = 0;
+    function isVanilla(id) {
+        const sets = window.__nswsTrackSets?.();
+        if (!id || !sets) return false;
+        const listed = sets.official.some(t => t.id === id) || sets.kodub.some(t => t.id === id);
+        return listed && (window.__nswsTracks?.modeOf?.(id) ?? "normal") === "normal";
+    }
+    function vanillaNotice() {
+        if (warned === raceTrack) return;
+        warned = raceTrack;
+        const wheelOn = !!wheel()?.find();
+        if (!noticeEl) {
+            noticeEl = document.createElement("div");
+            noticeEl.id = "nsws-pad-vanilla";
+            noticeEl.setAttribute("role", "status");
+            noticeEl.style.cssText = "position:fixed;left:50%;top:84px;z-index:100600;transform:translateX(-50%);max-width:calc(100vw - 32px);box-sizing:border-box;padding:10px 20px;background:#192042;color:#fff;font-family:ForcedSquare,Arial,sans-serif;font-style:italic;font-size:17px;line-height:1.3;text-align:center;box-shadow:inset 0 -2px 0 #ff6b6b;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%);pointer-events:none;transition:opacity .3s;";
+            document.body.appendChild(noticeEl);
+        }
+        noticeEl.textContent = (wheelOn ? "Steering wheel" : "Controller") + " turned off: it's against vanilla PolyTrack rules on official and community tracks. Use the keyboard here.";
+        noticeEl.style.opacity = "1";
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => noticeEl.style.opacity = "0", 6000);
+    }
+
     function wheelLoop() {
-        const want = !!controls && (!!wheel()?.find() || stickSteers(firstPad()));
+        const want = !!controls && !vanilla && (!!wheel()?.find() || stickSteers(firstPad()));
         if (want === (null != wheelTimer)) return;
         want ? wheelTimer = setInterval(readWheel, WHEEL_MS) : (clearInterval(wheelTimer), wheelTimer = null, wheelState = analog = null, stickTurn = 0, stickPulser?.reset());
     }
@@ -208,6 +234,13 @@
         // In Better Editor's frame this only drives its Tests (tm_pad.js builds with the controller).
         if (editorOpen() || window.__nswsPadOnlyDriving && !controls) {
             release();
+            for (const k of allHeld(pad, 0.3)) ignored.add(k);
+            return void requestAnimationFrame(poll);
+        }
+        // Vanilla rules on this track: nothing from the controller or wheel reaches the race.
+        if (vanilla && controls) {
+            release();
+            vanillaNotice();
             for (const k of allHeld(pad, 0.3)) ignored.add(k);
             return void requestAnimationFrame(poll);
         }
@@ -430,6 +463,17 @@
             wrote = {};
             start();
         },
+        // The track a new car races on (main.bundle.js). On an official or Kodub community track the controller and wheel
+        // are off, with a notice once per track.
+        track(id) {
+            raceTrack = id;
+            vanilla = isVanilla(id);
+            vanilla || (warned = null);
+            wheelLoop();
+            vanilla && firstPad() && controls && (release(), vanillaNotice());
+            start();
+        },
+        vanillaOnly: () => vanilla,
         controlsGone(c) {
             c === controls && (controls = null, wheelLoop());
         },
