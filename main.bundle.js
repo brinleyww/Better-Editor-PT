@@ -3119,7 +3119,7 @@
                 (0, i.gn)(this, k, "f").capabilities.maxTextureSize / window.innerWidth,
                 (0, i.gn)(this, k, "f").capabilities.maxTextureSize / window.innerHeight,
               ),
-              s = Math.min(e * t, a);
+              s = Math.min(self.TM?.cull ? self.TM.cull.ratio(e * t) : e * t, a);
             n != s && (0, i.gn)(this, k, "f").setPixelRatio(s);
           }),
           (D = function (e, t, n) {

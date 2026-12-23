@@ -272,7 +272,29 @@ html.be-plain .editor-ui > .side > .side-panel > .color-panel button.be-cpc { di
   };
 
   // Only draw thumbnails that are on screen: rendering every block up front would stall the menu.
-  const seen = new IntersectionObserver((list) => {
+  // Paused during a Test (tm_cull.js): the menu is hidden, and the browser checked its thousands of blocks every frame.
+  const pausable = (cb) => {
+    const io = new IntersectionObserver(cb),
+      on = new Set();
+    let paused = false;
+    return {
+      observe(e) {
+        on.add(e);
+        if (!paused) io.observe(e);
+      },
+      unobserve(e) {
+        on.delete(e);
+        io.unobserve(e);
+      },
+      pause(v) {
+        if (v === paused) return;
+        paused = v;
+        if (v) io.disconnect();
+        else for (const e of on) io.observe(e);
+      },
+    };
+  };
+  const seen = pausable((list) => {
     for (const it of list) {
       if (!it.isIntersecting) continue;
       const img = it.target.querySelector('img');
@@ -413,7 +435,7 @@ html.be-plain .editor-ui > .side > .side-panel > .color-panel button.be-cpc { di
   const OTHERS_MAX = 96;
   const catButtons = new Map(); // the game's category number -> its button in the category column
   const catOf = (st) => (st.f == ROAD || FAMILIES[st.f] == 'RoadKit' ? 1 : 9 + st.f);
-  const lazyThumb = new IntersectionObserver((list) => {
+  const lazyThumb = pausable((list) => {
     for (const it of list) if (it.isIntersecting) it.target.__tmLoad?.();
   });
   function fillOthers(state, words) {
@@ -597,6 +619,11 @@ html.be-plain .editor-ui > .side > .side-panel > .color-panel button.be-cpc { di
   };
 
   self.TM.ui = {
+    // Whether a Test hides the menu: its thumbnails need no watching then.
+    pause(v) {
+      seen.pause(v);
+      lazyThumb.pause(v);
+    },
     setThumbnailRenderer(fn) {
       thumb = fn;
     },

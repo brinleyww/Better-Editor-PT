@@ -1,5 +1,12 @@
 [
     {
+        "id": 59,
+        "version": "35.45",
+        "changes": [
+            "Tests run much smoother, on phones most of all: far blocks are drawn simplified, and on slow devices the resolution, shadows and view distance adjust by themselves"
+        ]
+    },
+    {
         "id": 58,
         "version": "35.44",
         "changes": [
