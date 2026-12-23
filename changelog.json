@@ -1,5 +1,13 @@
 [
     {
+        "id": 60,
+        "version": "36.0",
+        "changes": [
+            "Respawns work on slopes, banked roads and the bump (sausage) road: the car comes back on top of the road, lying along it, instead of inside it. Floating checkpoints over those roads too",
+            "The smallest grid works with every block: stock blocks, starts, checkpoints and finishes move in half steps as well"
+        ]
+    },
+    {
         "id": 59,
         "version": "35.45",
         "changes": [

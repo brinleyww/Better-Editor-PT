@@ -1,6 +1,6 @@
 // Cut, copy and paste on the fine grid: the selection box is made of half-tile cells (sideways and in height) and its
 // corner is the cell under the cursor, a paste of parts that may sit on half steps (TM.fineOk) moves in half steps and up
-// by half steps, a paste holding a stock part stays on whole steps, a cut removes what is drawn in its box, and the small
+// by half steps, one holding a stock part too, stock parts and gates are placed on half steps, a cut removes what is drawn in its box, and the small
 // and large grids keep their whole boxes. The block is a corner wall drawn only in the far corner of its one cell (+x, +z),
 // and a box takes what is drawn (TM.partInBox), so the boxes reach there. Cursor spots are inside cells, never on a line.
 // node tools/test/server.js 8123 & node tools/test/fine_copy.mjs   (TMPORT: the site's port, CDPPORT: Chrome's)
@@ -83,7 +83,7 @@ const want = clip.map(([id, x, y, z]) => [id, 20.5 + x, 0.5 + y, 0.5 + z]);
 check('paste lands on half steps', added.length == 2 && want.every((w) => added.some((a) => a.join() == w.join())), { added, want });
 await key('Escape', 'Escape');
 await key('KeyZ', 'z');
-// A copy holding a stock part pastes on whole steps only.
+// A copy holding a stock part pastes on half steps too.
 await key('KeyC', 'c', true);
 await click(1.6, 0, -0.9); await click(10.6, 0, 1.1);
 const clip2 = await c.evaluate(`self.__beAssetEditor.clipboard()?.parts.map(p=>[p.id,p.offset.x,p.offset.y,p.offset.z])`);
@@ -92,8 +92,22 @@ const before2 = await parts();
 await click(30.5, 0, 10.5);
 const added2 = (await parts()).filter((p) => !before2.some((q) => q.join() == p.join()));
 const stock = added2.find((p) => p[0] < 1000);
-check('stock paste stays whole', stock && Number.isInteger(stock[1]) && Number.isInteger(stock[2]) && Number.isInteger(stock[3]), added2);
+const src = clip2.find((p) => p[0] < 1000);
+check('stock paste lands on half steps', stock && src && stock[1] == 30.5 + src[1] && stock[3] == 10.5 + src[3], added2);
 await key('Escape', 'Escape');
+// Stock parts and gates from the menu, placed by clicks in the middle of the view.
+await c.evaluate(`self.__beCupView([75, 140, 90.01, 75, 0, 90])`); await c.sleep(800);
+for (const [k, n] of ['Straight', 'Start', 'Checkpoint', 'Finish', 'PlasticCheckpointPlat', 'PlasticRoadStraight', 'StadiumCheckpointBump'].entries()) {
+  const picked = await c.evaluate(`(()=>{const id=__req(494).A.${n},b=[...document.querySelectorAll('button')].find(b=>b.__tm?.part?.i==id||b.__tm?.part?.id==id);if(!b)return Object.keys([...document.querySelectorAll('button')].find(b=>b.__tm)?.__tm?.part??{}).join();b.click();return id})()`);
+  await c.sleep(500);
+  const x = 6.5 + 6 * (k % 4), z = 14.5 + 6 * Math.floor(k / 4), was = await parts();
+  await click(x, 0, z);
+  const got = (await parts()).filter((p) => !was.some((q) => q.join() == p.join()));
+  check(n + ' placed on half steps', got.length == 1 && got[0][0] == picked && got[0][1] == x && got[0][3] == z, { picked, got, x, z });
+}
+const back = await c.evaluate(`(()=>{const t=self.__beCupEditor.scene().getTrackData(),r=(q)=>{const o=[];q.forEachPart((...a)=>o.push(a.join()));return o.sort().join('|')};return r(t)==r(__req(9117).A.fromExportString(t.toExportString({name:'F',author:'t',lastModified:null})).trackData)})()`);
+check('exported and read back the same', back);
+await c.evaluate(`(self.__beCupEditor.hand?.cancel(), self.__beCupView([30, 140, 0.01, 30, 0, 0]))`); await c.sleep(300);
 // Cut a box around the raised block at (0.5, 0.5, 2.5) only, at its height.
 const before3 = await parts();
 await key('KeyC', 'c');

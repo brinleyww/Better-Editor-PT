@@ -94,7 +94,7 @@
       return t;
     }
     const onSteps = (p) => Number.isInteger(p.x) && Number.isInteger(p.y) && Number.isInteger(p.z);
-    // Whole tiles. A part on half steps (the fine grid, our blocks only) takes every whole tile its tiles overlap.
+    // Whole tiles. A part on half steps (the fine grid) takes every whole tile its tiles overlap.
     const worldTiles = (p) => {
       const ts = tiles(p.id, p.rot || 0, p.axis || 0);
       if (onSteps(p)) return ts.map(([x, y, z]) => [x + p.x, y + p.y, z + p.z]);

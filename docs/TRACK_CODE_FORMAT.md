@@ -43,7 +43,7 @@ And for each part in the group:
 | 2 | checkpoint order, u16 LE. Only for checkpoint parts |
 | 4 | start order, u32 LE. Only for start parts |
 
-Half steps come from the editor's fine grid, which only places new blocks that are not gates there (`TM.fineOk`): stock parts and gates go to the physics engine as whole numbers. A track with every part on whole steps never sets bit 6, so it writes the same bytes as before.
+Half steps come from the editor's fine grid, for any part (`TM.fineOk`). The physics engine only takes whole numbers, so a stock part or gate on a half step reaches it the way one turned by an eighth does (below), and a track with one is always written as a BE1 code. A track with every part on whole steps never sets bit 6, so it writes the same bytes as before.
 
 A part with bit 5 set is turned by `rotation` quarter turns and then one eighth turn more about its own up axis: the matrix is `rotations[axis][rotation] x R_Y(+45)` on axes 0, 2 and 4 and `R_Y(-45)` on axes 1, 3 and 5 (`TM.rotM`, `TM.quat`), so turning on by 45 degrees always lands on the next quarter turn. Any track with such a part is written as a BE1 code. The physics engine only knows quarter turns, so these parts reach it differently: their shapes go into the terrain mesh, a checkpoint is sent as proxy part 254 whose trigger box can never be reached (the engine still counts its order, so the finish waits for it), a finish or start is not sent at all, and `tm_runtime.js` gateStep tests the car against the turned trigger boxes after each physics step and writes what the engine would (the checkpoint count, the respawn point, the finish frame). A track with no part turned 45 degrees takes none of these paths.
 

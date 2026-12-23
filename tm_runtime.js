@@ -576,6 +576,9 @@ self.TM = (() => {
   // entry is 0, +-1 or +-sqrt(1/2) and the same track gives the same floats on every machine.
   const HALF_TURN = 32;
   const isHalf = (rot) => rot % 1 != 0;
+  // Off the engine's grid: turned by an eighth, or on a half step (the editor's smallest grid). The engine takes neither, so
+  // a stock part or gate there is built the same way as one turned by an eighth.
+  const offGrid = (x, y, z, rot) => isHalf(rot) || !Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z);
   // The editor's R: an eighth turn with the 45 degree step on, else the next whole quarter (so a 45 degree part snaps back).
   const nextTurn = (rot, half) => (half ? (rot + 0.5) % 4 : (Math.floor(rot) + 1) % 4);
   // A part in a pasted selection: turn (selRot, selAxis) applied to (rot, axis). dr is the editor's own whole-turn rule.
@@ -676,13 +679,13 @@ self.TM = (() => {
     if (!out) m.set(key, (out = turnTiles(boxTiles(boxes), rot, axis)));
     return out;
   }
-  // Does any part of a track sit turned by an eighth, is any checkpoint a Royale spawn, or has any checkpoint one of the
+  // Does any part of a track sit turned by an eighth or on a half step, is any checkpoint a Royale spawn, or has any checkpoint one of the
   // checkpoint colours? Such a track is always written as a PolyTrackBE1 code.
   function halfTurns(track) {
     let half = false;
     const spawns = track.__beSpawns;
     track.forEachPart((x, y, z, id, rot, axis, color, order) => {
-      if (isHalf(rot) || (order != null && (spawns?.has(spawnKey(x, y, z)) || isCpColor(color)))) half = true;
+      if (offGrid(x, y, z, rot) || (order != null && (spawns?.has(spawnKey(x, y, z)) || isCpColor(color)))) half = true;
     });
     return half;
   }
@@ -786,7 +789,7 @@ self.TM = (() => {
   // into the terrain mesh instead, and its trigger box to gateStep.
   const stockShapes = new Map(),
     stockDetectors = new Map();
-  // A checkpoint turned by an eighth goes to the engine as this: a checkpoint whose trigger box is far out of reach, so
+  // A checkpoint turned by an eighth (or on a half step) goes to the engine as this: a checkpoint whose trigger box is far out of reach, so
   // the engine still counts its order and holds the finish until it is passed (gateStep passes it).
   const FAR_CHECKPOINT = 254;
   const proxyById = new Map(proxyParts.map((q) => [q.id, q]));
@@ -853,13 +856,17 @@ self.TM = (() => {
       // Magnet faces (part.mg) by 5-unit cell, world coordinates: they hold the car (MAGNET).
       mags = { tris: [], cells: new Map() },
       used = new Set();
+    let steps = false; // an engine part (stock, or a gate of ours) on a half step
     track.forEachPart((x, y, z, id, rot) => {
+      const off = offGrid(x, y, z, rot);
+      if (off && physicsId(id) != null) half = true;
       if (isHalf(rot)) half = true;
-      if (physicsId(id, rot) != null) records++;
+      else if (off && physicsId(id) != null) steps = true;
+      if (physicsId(id, off ? 0.5 : rot) != null) records++;
       if (!isTM(id)) {
-        if (isHalf(rot)) {
+        if (off) {
           const shape = stockShapes.get(id);
-          if (!shape) throw new Error('Better Editor: this track has a stock part turned by 45 degrees, which this physics worker cannot build');
+          if (!shape) throw new Error('Better Editor: this track has a stock part turned by 45 degrees or on a half step, which this physics worker cannot build');
           extra += shape.length;
         }
         return;
@@ -868,9 +875,11 @@ self.TM = (() => {
       used.add(id);
       for (const m of physicsMeshes(p)) extra += m[4] * 3;
     });
-    if (half && !mod) throw new Error('Better Editor: this track has parts turned by 45 degrees, which this physics worker cannot drive');
+    if (half && !mod) throw new Error('Better Editor: this track has parts turned by 45 degrees or on half steps, which this physics worker cannot drive');
     fxBegin(carId, zones, cells, extra > 0, spawns, walls, tops, mags, gates, mod);
-    if (extra == 0) return { vertices: mountain, records };
+    cars.get(carId).floors = floorSpots(track, (id) => stockShapes.get(id));
+    // A copy of the terrain tells Not So Weekly Shorts' worker that this car needs fxStep.
+    if (extra == 0 && !half) return { vertices: cars.get(carId).floors.length ? mountain.slice() : mountain, records };
 
     loadSync([...used]);
     const out = new Float32Array(mountain.length + extra);
@@ -880,20 +889,21 @@ self.TM = (() => {
     // Cells a stock part takes up (its tiles), for markOverlaps.
     const stock = new Set();
     track.forEachPart((x, y, z, id, rot, axis, color, order) => {
-      // A checkpoint or finish turned by an eighth: gateStep tests its trigger box (the engine's for a stock gate, the
+      // A checkpoint or finish turned by an eighth or on a half step: gateStep tests its trigger box (the engine's for a stock gate, the
       // proxy's for one of ours), turned the way the part is, in world space.
-      const det = isHalf(rot) ? detectorOf(isTM(id) ? byId.get(id).p : id) : null;
+      const half = offGrid(x, y, z, rot),
+        det = half ? detectorOf(isTM(id) ? byId.get(id).p : id) : null;
       if (det && (det.type == 0 || det.type == 1)) {
         const M = rotM(axis, rot),
           c = rotate(M, det.center[0], det.center[1], det.center[2]);
         gates.push({ type: det.type, order: order ?? null, id, x, y, z, rot, axis, c: [x * 5 + c[0], y * 5 + c[1], z * 5 + c[2]], A: columns(M), h: [det.size[0] / 2, det.size[1] / 2, det.size[2] / 2] });
       }
       if (!isTM(id)) {
-        if (!isHalf(rot)) {
+        if (!half) {
           rotatedTiles(id, rot, axis).forEach((tx, ty, tz) => stock.add(cellKey(x + tx, y + ty, z + tz)));
           return;
         }
-        // A stock part turned by an eighth: the engine's own shape for it (stockShape), turned, in the terrain mesh, with
+        // A stock part turned by an eighth or on a half step: the engine's own shape for it (stockShape), turned, in the terrain mesh, with
         // stock road's grip (no surface of ours), its cells listed like one of our parts so overlaps find its faces.
         const M = rotM(axis, rot),
           V = stockShapes.get(id),
@@ -981,8 +991,174 @@ self.TM = (() => {
       if (p.x) zones.push(zoneOf(p, wx, wy, wz, M));
     });
     markOverlaps(cells, stock, out, off);
+    if (steps) engineParts(track); // last: it changes the next walk over the track
     return { vertices: out, records };
   }
+  // The worker lists the engine's parts right after prepareCar, with one walk over the track (physicsId of each id and
+  // turn, then its place as whole numbers). For a track with engine parts on half steps that walk is given the ones off
+  // the grid as turned by an eighth, so physicsId leaves them out or puts FAR_CHECKPOINT there. This walk only.
+  function engineParts(track) {
+    const walk = track.forEachPart;
+    track.forEachPart = function (f) {
+      delete track.forEachPart;
+      return walk.call(track, (x, y, z, id, rot, ...rest) => (offGrid(x, y, z, rot) ? f(Math.floor(x), Math.floor(y), Math.floor(z), id, 0.5, ...rest) : f(x, y, z, id, rot, ...rest)));
+    };
+  }
+
+  // ---- respawns on roads that are not flat ------------------------------------------------------------------------------
+  // The engine puts a respawn 0.35 over the checkpoint's own origin and level, whatever its road does: on a slope, a bank
+  // or the bump road's crown the car came back inside the road and was thrown out or fell through. For every upright
+  // checkpoint whose road is not the flat deck, floorSpots works out where the car stands on it instead, lying along the
+  // road, once for each way through. A checkpoint with no floor of its own (the floating ones) takes the road it is over.
+  const SPOT = { back: 1.35, up: 0.35, deck: 0.21, side: 0.7, ahead: 1.2 };
+  // The highest face of tris (9 floats each, turned by M, moved to wx, wy, wz) straight under (x, top, z), or -Infinity.
+  function faceUnder(tris, M, wx, wy, wz, x, top, z) {
+    let best = -Infinity;
+    for (let i = 0; i + 9 <= tris.length; i += 9) {
+      const T = TRI;
+      for (let v = 0; v < 9; v += 3) {
+        const a = tris[i + v],
+          b = tris[i + v + 1],
+          c = tris[i + v + 2];
+        T[v] = M[0] * a + M[1] * b + M[2] * c + wx;
+        T[v + 1] = M[3] * a + M[4] * b + M[5] * c + wy;
+        T[v + 2] = M[6] * a + M[7] * b + M[8] * c + wz;
+      }
+      const ux = T[3] - T[0],
+        uz = T[5] - T[2],
+        vx = T[6] - T[0],
+        vz = T[8] - T[2],
+        det = ux * vz - uz * vx;
+      if (Math.abs(det) < 1e-9) continue; // upright, or no area
+      const px = x - T[0],
+        pz = z - T[2],
+        a = (px * vz - pz * vx) / det,
+        b = (ux * pz - uz * px) / det;
+      if (a < -1e-6 || b < -1e-6 || a + b > 1 + 1e-6) continue;
+      const y = T[1] + a * (T[4] - T[1]) + b * (T[7] - T[1]);
+      if (y <= top && y > best) best = y;
+    }
+    return best;
+  }
+  const solidTris = new Map();
+  function trisOf(id, stockShapeOf) {
+    if (!isTM(id)) return stockShapeOf(id) ?? null;
+    let T = solidTris.get(id);
+    if (T) return T;
+    const p = byId.get(id);
+    if (!p) return null;
+    loadSync([id]);
+    const ms = physicsMeshes(p);
+    T = new Float32Array(ms.reduce((n, m) => n + m[4] * 3, 0));
+    let o = 0;
+    for (const m of ms) {
+      const P = positions(m),
+        I = indices(m);
+      for (let i = 0; i < I.length; i++, o += 3) for (let k = 0; k < 3; k++) T[o + k] = P[I[i] * 3 + k];
+    }
+    solidTris.set(id, T);
+    return T;
+  }
+  // One entry for each way through every such checkpoint: at (the engine's respawn point), pos and quat (the right one),
+  // gate (its tile). stockShapeOf(id): a stock part's triangles.
+  function floorSpots(track, stockShapeOf) {
+    const out = [],
+      gates = [];
+    track.forEachPart((x, y, z, id, rot, axis, color, order) => {
+      const p = order != null && axis == 0 && isTM(id) ? byId.get(id) : null;
+      if (p?.d?.type === 0 && !/Checkpoint(Wall|Join(Road|Open)?Up)$/.test(p.n)) gates.push({ x, y, z, id, rot, p });
+    });
+    let all = null;
+    for (const g of gates) {
+      const M = rotM(0, g.rot),
+        wx = g.x * 5,
+        wy = g.y * 5,
+        wz = g.z * 5,
+        top = wy + g.p.d.center[1],
+        own = trisOf(g.id, stockShapeOf);
+      let list = [[own, M, wx, wy, wz]];
+      const under = (x, z, from = top) => {
+        let y = -Infinity;
+        for (const [T, R, a, b, c] of list) y = Math.max(y, faceUnder(T, R, a, b, c, x, from, z));
+        return y < wy - 2.5 ? null : y;
+      };
+      if (under(wx - M[2] * SPOT.back, wz - M[8] * SPOT.back) == null) {
+        // Nothing of its own to stand on: what else is there.
+        if (!all) {
+          all = [];
+          track.forEachPart((x, y, z, id, rot, axis) => all.push([x, y, z, id, rot, axis]));
+        }
+        list = [];
+        for (const [x, y, z, id, rot, axis] of all) {
+          if (Math.abs(x - g.x) > 24 || Math.abs(y - g.y) > 24 || Math.abs(z - g.z) > 24) continue;
+          const T = trisOf(id, stockShapeOf);
+          if (T?.length) list.push([T, rotM(axis, rot), x * 5, y * 5, z * 5]);
+        }
+      }
+      for (const s of [1, -1]) {
+        const fx = M[2] * s,
+          fz = M[8] * s,
+          x = wx - fx * SPOT.back,
+          z = wz - fz * SPOT.back,
+          y = under(x, z);
+        if (y == null) continue;
+        // The road's lie under the wheels: ahead and behind, right and left ((fz, -fx) is the car's own x).
+        // Looked for from just over the spot: uphill the road can be higher than the middle of the trigger.
+        const a = under(x + fx * SPOT.ahead, z + fz * SPOT.ahead, y + 2),
+          b = under(x - fx * SPOT.ahead, z - fz * SPOT.ahead, y + 2),
+          c = under(x + fz * SPOT.side, z - fx * SPOT.side, y + 2),
+          d = under(x - fz * SPOT.side, z + fx * SPOT.side, y + 2),
+          along = a == null || b == null ? 0 : (a - b) / (2 * SPOT.ahead),
+          across = c == null || d == null ? 0 : (c - d) / (2 * SPOT.side);
+        if (Math.abs(y - wy - SPOT.deck) < 0.1 && Math.abs(along) < 0.02 && Math.abs(across) < 0.02) continue; // the flat deck
+        // Up is square to both, forward lies along the road.
+        const n = Math.sqrt(along * along + across * across + 1),
+          U = [(-along * fx - across * fz) / n, 1 / n, (-along * fz + across * fx) / n],
+          m = Math.sqrt(1 + along * along),
+          F = [fx / m, along / m, fz / m],
+          X = [U[1] * F[2] - U[2] * F[1], U[2] * F[0] - U[0] * F[2], U[0] * F[1] - U[1] * F[0]],
+          h = SPOT.up - SPOT.deck;
+        out.push({ gate: g.x + '|' + g.y + '|' + g.z, at: [x, wy + SPOT.up, z], pos: [x + U[0] * h, y + U[1] * h, z + U[2] * h], quat: axesQuat(X, U, F) });
+      }
+    }
+    return out;
+  }
+  // The quaternion (x, y, z, w) of the turn whose columns are X, Y and Z.
+  function axesQuat(X, Y, Z) {
+    const t = X[0] + Y[1] + Z[2];
+    if (t > 0) {
+      const s = 2 * Math.sqrt(t + 1);
+      return [(Y[2] - Z[1]) / s, (Z[0] - X[2]) / s, (X[1] - Y[0]) / s, s / 4];
+    }
+    if (X[0] > Y[1] && X[0] > Z[2]) {
+      const s = 2 * Math.sqrt(1 + X[0] - Y[1] - Z[2]);
+      return [s / 4, (Y[0] + X[1]) / s, (Z[0] + X[2]) / s, (Y[2] - Z[1]) / s];
+    }
+    if (Y[1] > Z[2]) {
+      const s = 2 * Math.sqrt(1 + Y[1] - X[0] - Z[2]);
+      return [(Y[0] + X[1]) / s, s / 4, (Z[1] + Y[2]) / s, (Z[0] - X[2]) / s];
+    }
+    const s = 2 * Math.sqrt(1 + Z[2] - X[0] - Y[1]);
+    return [(Z[0] + X[2]) / s, (Z[1] + Y[2]) / s, s / 4, (X[1] - Y[0]) / s];
+  }
+  // The car passed a checkpoint: if its fresh respawn record is one of the floorSpots', put it on the road.
+  function settleSpawn(c, carId, heap, stateBuffer) {
+    const s = new DataView(stateBuffer),
+      cp = s.getUint16(12 + (s.getUint8(11) & 2 ? 3 : 0), true);
+    if (cp <= c.floorCp) return;
+    c.floorCp = cp;
+    const U = new Uint32Array(heap.buffer),
+      car = carPointer(U, carId),
+      rec = car ? U[(car + 180) >> 2] : 0;
+    if (!rec) return;
+    const F = new Float32Array(heap.buffer),
+      r = rec >> 2,
+      q = c.floors.find((q) => Math.abs(q.at[0] - F[r]) + Math.abs(q.at[1] - F[r + 1]) + Math.abs(q.at[2] - F[r + 2]) < 0.05);
+    if (!q) return;
+    F.set(q.pos, r);
+    F.set(q.quat, r + 4);
+  }
+
   // The surface cells of one placed part (tile coordinates x, y, z; tiles: its rotated footprint). span: where its
   // collision triangles sit in the physics' vertex array (prepareCar); with it a part with no surface of its own gets an
   // entry too, so markOverlaps sees it covering another part's surface.
@@ -1468,9 +1644,9 @@ self.TM = (() => {
     }
     return out;
   }
-  // The fine grid: a part the physics engine never sees (one of ours that is not a gate: its triangles join the mountain)
-  // may sit on half steps. Stock parts and gates go to the engine as whole numbers.
-  const fineOk = (id) => isTM(id) && byId.has(id) && physicsId(id) == null;
+  // The fine grid: every part may sit on half steps. The engine only takes whole ones, so its own parts (stock ones and
+  // gates) are built like parts turned by an eighth there (offGrid).
+  const fineOk = (id) => id != null && (isTM(id) ? byId.has(id) : stockBoxes(id) != null);
   // The whole tile cells a coordinate's tile covers: its own, or the two a half step straddles.
   const cellsOf = (v) => (Number.isInteger(v) ? [v] : [Math.floor(v), Math.floor(v) + 1]);
   // The editor's part grid ("x|y|z" keys of whole cells): the cells a tile at (x, y, z) covers, as triples or keys, and
@@ -2420,7 +2596,7 @@ self.TM = (() => {
     // vehicle: the car it is now; cpVehicle: the car it was when it crossed its last checkpoint (a respawn goes back
     // to that); tyres: each wheel's tyre state (TYRES); susp0: the stock suspension, read on the first frame.
     const start = (TEST && TEST.vehicle) || 'Stadium';
-    cars.set(carId, { zones, cells, active, spawns, gates, mod, walls, tops, mags, magK: 0, lastCp: 0, hit: null, reactor: null, reactorLeft: 0, slow: false, slowTick: 0, lastState: null, ctl: null, tyres: [0, 1, 2, 3].map(TYRES.fresh), waterGuard: 0, overWater: false, skim: 0, yawWas: null, slipWas: null, slipRate: 0, boost: null, boostLeft: 0, holds: {}, iceSpin: 0, iceSide: 0, noEngine: false, noBrake: false, noSteer: false, cruise: false, fragile: false, noGripLeft: 0, inside: new Set(), speed: 0, pulseReset: false, stockGrip: null, gas: false, justReset: false, last: null, bounceWait: 0, steady: 0, chainLeft: 0, chainLevel: 1, air: 0, landing: 0, bug: 0, bugV: 0, catchRamp: 0, gripRamp: 0, gripSide: 0, gripIdle: 1e6, kickLeft: 0, kickFrames: 1, kickRear: 1, kickSide: 0, kickDeg: 0, kickWant: null, ctlFrames: 0, steerWas: 0, steerHeld: 0, steerGap: 1e6, neoArmed: false, neoAt: -1, neoSide: 0, brakeAt: -1e9, downRaw: false, tapSide: 0, noBrakeLeft: 0, canNeo: false, canTap: false, tapV: 0, tapAt: -1e9, downWas: false, autoSide: 0, pathWas: null, ssGap: 1e6, ssKeep: 0, neo: false, wallH: null, wallRate: 0, vehicle: start, cpVehicle: start, susp0: null, suspSet: false });
+    cars.set(carId, { zones, cells, active, spawns, gates, mod, floors: [], floorCp: 0, walls, tops, mags, magK: 0, lastCp: 0, hit: null, reactor: null, reactorLeft: 0, slow: false, slowTick: 0, lastState: null, ctl: null, tyres: [0, 1, 2, 3].map(TYRES.fresh), waterGuard: 0, overWater: false, skim: 0, yawWas: null, slipWas: null, slipRate: 0, boost: null, boostLeft: 0, holds: {}, iceSpin: 0, iceSide: 0, noEngine: false, noBrake: false, noSteer: false, cruise: false, fragile: false, noGripLeft: 0, inside: new Set(), speed: 0, pulseReset: false, stockGrip: null, gas: false, justReset: false, last: null, bounceWait: 0, steady: 0, chainLeft: 0, chainLevel: 1, air: 0, landing: 0, bug: 0, bugV: 0, catchRamp: 0, gripRamp: 0, gripSide: 0, gripIdle: 1e6, kickLeft: 0, kickFrames: 1, kickRear: 1, kickSide: 0, kickDeg: 0, kickWant: null, ctlFrames: 0, steerWas: 0, steerHeld: 0, steerGap: 1e6, neoArmed: false, neoAt: -1, neoSide: 0, brakeAt: -1e9, downRaw: false, tapSide: 0, noBrakeLeft: 0, canNeo: false, canTap: false, tapV: 0, tapAt: -1e9, downWas: false, autoSide: 0, pathWas: null, ssGap: 1e6, ssKeep: 0, neo: false, wallH: null, wallRate: 0, vehicle: start, cpVehicle: start, susp0: null, suspSet: false });
   }
   // Every effect on the car ends (effect blocks), no grip too. On a Reset effects block, a checkpoint and a respawn.
   // The vehicle stays (TM2020 keeps the car through effect resets), and so do wet, iced and muddy tyres: they are the
@@ -2627,7 +2803,7 @@ self.TM = (() => {
     const c = cars.get(carId);
     if (!c) return null;
     // mod (the physics module, functions) can't be copied at all.
-    const { zones, cells, spawns, walls, tops, gates, mod, ...own } = c;
+    const { zones, cells, spawns, floors, walls, tops, gates, mod, ...own } = c;
     return structuredClone(own);
   }
   function fxLoad(carId, saved) {
@@ -2925,6 +3101,7 @@ self.TM = (() => {
   function fxStep(carId, heap, stateBuffer) {
     const c = cars.get(carId);
     if (c && c.gates.length) heap = gateStep(c, carId, heap, stateBuffer);
+    if (c && c.floors.length) settleSpawn(c, carId, heap, stateBuffer);
     if (TEST && TEST.bot && c) {
       const S = new DataView(stateBuffer),
         p = 12 + (S.getUint8(11) & 2 ? 3 : 0) + 2;
@@ -4300,6 +4477,7 @@ self.TM = (() => {
     // 45 degree turns (rotation 0.5, 1.5, 2.5, 3.5): see rotM
     HALF_TURN,
     isHalf,
+    floorSpots,
     nextTurn,
     turnPart,
     halfTurns,

@@ -490,8 +490,18 @@ self.TM.tools = (() => {
   let readyEl = null;
   let readyTimer = 0;
 
+  // Where a respawn stands on a road that is not flat (tm_runtime.js floorSpots).
+  function floorsOf(track) {
+    try {
+      const shapes = new Map(track.__bePlaced().map((p) => [p.trackPartData.configuration.id, p.trackPartData.physicsShapeVertices]));
+      return self.TM.floorSpots(track.getTrackData(), (id) => shapes.get(id));
+    } catch {
+      return [];
+    }
+  }
   function gatesOf(track) {
     try {
+      const spots = floorsOf(track);
       return track.getCheckpoints().map((g) => {
         // A gate turned 45 degrees (rotation 0.5, 1.5, ...) isn't in the table: tm_runtime.js turns it.
         const turn = (g.rotation % 1 ? self.TM?.quat?.(g.rotation, g.rotationAxis) : ROT[g.rotationAxis]?.[g.rotation]) ?? [0, 0, 0, 1],
@@ -502,13 +512,15 @@ self.TM.tools = (() => {
           base = [g.x * PART, g.y * PART, g.z * PART],
           fwd = qRot(quat, [0, 0, 1]),
           up = qRot(turn, [0, RESPAWN_UP, 0]),
-          gate = qRot(turn, [c[0], 0, c[2]]);
+          gate = qRot(turn, [c[0], 0, c[2]]),
+          respawn = [0, 1, 2].map((k) => base[k] + gate[k] + up[k] - fwd[k] * RESPAWN_BACK),
+          spot = spots.find((s) => s.gate == g.x + '|' + g.y + '|' + g.z && Math.hypot(s.at[0] - respawn[0], s.at[1] - respawn[1], s.at[2] - respawn[2]) < 0.05);
         return {
           key: g.x + ',' + g.y + ',' + g.z,
           order: g.checkpointOrder,
           at: [base[0] + off[0], base[1] + off[1], base[2] + off[2]],
-          respawn: [0, 1, 2].map((k) => base[k] + gate[k] + up[k] - fwd[k] * RESPAWN_BACK),
-          quat,
+          respawn: spot?.pos ?? respawn,
+          quat: spot?.quat ?? quat,
         };
       });
     } catch {
