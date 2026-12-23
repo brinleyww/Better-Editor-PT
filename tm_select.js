@@ -642,6 +642,8 @@
     select: (p) => (setOn(!0), select(p)),
     // For a controller (tm_pad.js): what the keys do to the selected block.
     has: () => !!sel,
+    // The open editor's camera, which tm_touch.js centres in the part of the screen no panel covers.
+    camera: () => ed?.camera() ?? null,
     remove: () => sel && remove(),
     turn: () => sel && turn(),
     take: () => sel && take(),

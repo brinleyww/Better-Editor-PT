@@ -1,5 +1,12 @@
 [
     {
+        "id": 58,
+        "version": "35.44",
+        "changes": [
+            "New editor layout on phones: one row at the top, a single menu, a blocks panel you can resize, grouped search results, a thinner Assets bar with its own button, and a camera centered in the part of the track you can see"
+        ]
+    },
+    {
         "id": 56,
         "version": "35.42",
         "changes": [

@@ -891,6 +891,16 @@ ${S} .nl-load{display:none;}
             // tm_select.js offers Royale spawns while Royale is picked.
             self.__beRoyale = mode === "royale";
             reply({ ok: true });
+        } else if (msg.type === "menu") {
+            // NSWS's own buttons, shown in the editor's menu on a phone (tm_touch.js). It hides its bar while they are.
+            if (!Array.isArray(msg.items)) return;
+            const text = (v) => (typeof v === "string" ? v.slice(0, 60) : "");
+            self.__beSite = {
+                items: msg.items.slice(0, 20).map((i) => ({ id: text(i?.id), label: text(i?.label), icon: /^\w+$/.test(i?.icon) ? i.icon : "", kind: text(i?.kind), on: !!i?.on })),
+                tap: (id) => post({ type: "menu-tap", id }),
+                shown: (on) => post({ type: "menu", on }),
+            };
+            self.__beSite.shown(document.body.classList.contains("be-touch"));
         } else if (msg.type === "plain") {
             // NSWS's "Turn off Better Editor": the tools stay, and nothing a stock track code can't carry is offered (tm_menu.js setPlain).
             let ok = false;

@@ -64,7 +64,8 @@
   };
   function selectHere() {
     const c = document.getElementById('screen'), r = c.getBoundingClientRect();
-    const o = { bubbles: true, cancelable: true, view: window, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    const c0 = self.__beTouchUI?.center() ?? [r.left + r.width / 2, r.top + r.height / 2];
+    const o = { bubbles: true, cancelable: true, view: window, button: 0, clientX: c0[0], clientY: c0[1] };
     for (const t of ['mousedown', 'mouseup', 'click']) c.dispatchEvent(new MouseEvent(t, o));
   }
   const selectTool = () => document.querySelector('.be-select-tool:not(.selected)')?.click();
@@ -100,8 +101,8 @@
       const s = self.TM.select;
       hand().kind() === 'none' && s?.has() ? s.take() : hand().pick();
     },
-    [UP]: () => setMenu(true, document.querySelector('.part-panel:not(.hidden) .tm-grid button.selected') ?? document.querySelector('.category-panel > button.selected') ?? document.querySelector('.category-panel > button')),
-    [VIEW]: () => setMenu(true, document.querySelector('.editor-ui > .top .button')),
+    [UP]: () => (self.__beTouchUI?.blocks(), 0) || setMenu(true, document.querySelector('.part-panel:not(.hidden) .tm-grid button.selected') ?? document.querySelector('.category-panel > button.selected') ?? document.querySelector('.category-panel > button')),
+    [VIEW]: () => (self.__beTouchUI?.menu(), 0) || setMenu(true, document.querySelector('.editor-ui > .top .button')),
     [MENU]: () => hand().test(),
   };
   const AGAIN = new Set([LB, RB, LEFT, RIGHT]);
@@ -129,6 +130,8 @@
       document.body.appendChild(ui);
     }
     ui.style.display = '';
+    const mid = self.__beTouchUI?.center();
+    Object.assign(ui.firstChild.style, { left: mid ? mid[0] + 'px' : '50%', top: mid ? mid[1] + 'px' : '50%' });
     const k = hand().kind(), [a, x] = NAMES[k], sel = k === 'none' && self.TM.select?.has();
     const list = [['A', a], ['X', sel ? 'Delete' : x], ['Y', 'Rotate'], ['B', 'Put away'], ['LB RB', 'Height'], ['LT RT', 'Zoom'], ['D-pad \u2191', 'Blocks'], ['\u2190 \u2192', 'Undo, redo'], ['\u2193', 'Pick up'], ['View', 'Menus'], ['Menu', 'Test']].filter((r) => r[1]);
     const now = list.join();
