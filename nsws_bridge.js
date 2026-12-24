@@ -48,7 +48,10 @@
         post({ type: "progress", loaded: blocks.loaded, total: blocks.total });
     }
 
+    // While a Test drives, the track can't change: NSWS asks for it every few seconds, and packing a big one stops the car.
+    let testTrack = null;
     function currentTrack() {
+        if (testTrack) return testTrack;
         try {
             // Watching another builder (nsws_watch.js): the player's own track, never the one on screen.
             if (self.__beWatch?.active()) return self.__beWatch.own();
@@ -97,11 +100,14 @@
         let player = null;
         const finished = new WeakMap();
         tools.testStart = function () {
-            testCode = currentTrack()?.code || null;
+            testTrack = currentTrack();
+            testCode = testTrack?.code || null;
+            post({ type: "testing", on: true });
             return testStart.apply(this, arguments);
         };
         tools.testEnd = function () {
-            testCode = null;
+            testCode = testTrack = null;
+            post({ type: "testing", on: false });
             return testEnd.apply(this, arguments);
         };
         hud.focus = function (car) {
@@ -224,7 +230,7 @@
     function checkChanged() {
         hookStore();
         hookLibrary();
-        if (!parentOrigin) return;
+        if (!parentOrigin || testTrack) return;
         const sig = signature();
         if (lastSig !== null && sig !== lastSig) post({ type: "changed" });
         lastSig = sig;
@@ -595,6 +601,8 @@
     async function editTrack(name, force, fresh, key, code) {
         if (!self.__beStartEditor || !self.__beTrackStore) return { ok: false, error: "The editor is still loading. Try again in a moment." };
         if (!force && self.__beEditorDirty?.()) return { ok: false, dirty: true };
+        if (testTrack) post({ type: "testing", on: false }); // opened over a running Test
+        testTrack = null;
         let track = null;
         if (key != null) {
             hookLibrary();

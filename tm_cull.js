@@ -101,6 +101,8 @@ self.TM.cull = (() => {
   const GRID = [[0.35, 1], [0.7, 2], [1.5, 3], [3, 5]],
     MAX_VERTS = phone ? 800000 : 2000000;
   const HIDDEN = 0; // layer mask of a mesh the Test draws for itself (its tufts, children, still show)
+  let hudNow = true, // whether the clock and the speed are written this frame: each time lays the page out again
+    hudAt = 0;
   let driving = false,
     level = phone ? PHONE : 0;
 
@@ -280,12 +282,14 @@ self.TM.cull = (() => {
       this.kinds = [];
       this.blocks = [];
       this.key = '';
+      this.water = new Set(); // see-through materials three.js draws twice, back faces then front
       const cells = new Map(),
         kinds = new Map();
       let sample = null,
         flatOf = null;
       for (const m of meshes) {
         const shadow = shadows.get(m);
+        for (const w of [m.material].flat()) if (w.transparent && w.side === 2 && !w.forceSinglePass) this.water.add(w);
         if (!canJoin(m)) continue;
         sample ??= m;
         if (shadow) flatOf ??= shadow;
@@ -319,6 +323,7 @@ self.TM.cull = (() => {
       if (!sample) return;
       this.sample = sample;
       this.flat = flatOf;
+      this.root = this.holder(scene);
       // How coarse: the first grid whose copies fit.
       const blocks = new Map();
       for (const c of cells.values()) {
@@ -342,7 +347,7 @@ self.TM.cull = (() => {
         this.verts = 0;
         const made = [];
         for (const b of this.blocks) {
-          const m = this.bake(b, grid[1]);
+          const m = finish(this.bake(b, grid[1]));
           made.push(m);
           if ((this.verts += m.verts) > MAX_VERTS && grid !== GRID[GRID.length - 1]) break;
         }
@@ -352,7 +357,17 @@ self.TM.cull = (() => {
       }
     }
 
-    mesh(geometry, material, count, attribute) {
+    // Holds meshes without being drawn. Theirs never move, so the scene needn't work out where they are every frame.
+    holder(parent) {
+      const h = new this.sample.constructor(this.sample.geometry, this.sample.material, 0);
+      h.layers.mask = HIDDEN;
+      h.matrixAutoUpdate = h.matrixWorldAutoUpdate = false;
+      h.updateMatrixWorld = h.raycast = () => {};
+      parent.add(h);
+      this.own.push(h);
+      return h;
+    }
+    mesh(geometry, material, count, attribute, parent = this.root) {
       const M = this.sample,
         m = new M.constructor(geometry, material, 0);
       m.instanceMatrix = attribute;
@@ -361,21 +376,30 @@ self.TM.cull = (() => {
       m.castShadow = M.castShadow;
       m.receiveShadow = M.receiveShadow;
       m.raycast = () => {};
-      this.scene.add(m);
+      parent.add(m);
       this.own.push(m);
       return m;
     }
     // The same mesh as a flat shadow: the shadow's own material, squashed by its matrix.
-    shade(geometry, count, attribute) {
+    shade(geometry, count, attribute, parent) {
       if (!this.flat) return null;
       const { mesh, matrix } = this.flat,
-        m = this.mesh(geometry, mesh.material, count, attribute);
+        m = this.mesh(geometry, mesh.material, count, attribute, parent);
       m.castShadow = false;
       m.receiveShadow = mesh.receiveShadow;
       m.renderOrder = mesh.renderOrder;
       m.matrix.copy(matrix);
       m.matrixWorld.copy(matrix);
       return m;
+    }
+    // A mesh's bounds, given: three.js sorts by them, and would go through every corner to find them.
+    sphere([x, y, z, radius]) {
+      const G = this.sample.geometry;
+      if (G.boundingSphere == null) G.computeBoundingSphere();
+      const s = G.boundingSphere.clone();
+      s.center.set(x, y, z);
+      s.radius = radius;
+      return s;
     }
     attribute(array, size) {
       const A = this.sample.instanceMatrix.constructor;
@@ -384,10 +408,12 @@ self.TM.cull = (() => {
 
     // A block's simplified parts in one set of buffers, cell after cell. Returns what makes the meshes that draw them: all of it
     // (whole) or one cell (cell).
-    bake(b, grid) {
+    // In steps (a generator), so a block made while driving is spread over many frames.
+    *bake(b, grid) {
       let nv = 0,
         ni = 0;
       for (const c of b.cells) for (let i = 0; i < c.parts.length; i += 2) {
+        yield;
         const s = simplify(c.parts[i].geometry, grid);
         nv += s.pos.length;
         ni += s.index.length;
@@ -399,6 +425,7 @@ self.TM.cull = (() => {
       for (const c of b.cells) {
         c.start = o;
         for (let i = 0; i < c.parts.length; i += 2) {
+          yield;
           const s = simplify(c.parts[i].geometry, grid),
             e = c.parts[i + 1],
             first = v / 3;
@@ -414,43 +441,39 @@ self.TM.cull = (() => {
         }
         c.count = o - c.start;
       }
-      o = this.buried(b, pos, index);
+      o = yield* this.buried(b, pos, index);
       const like = this.sample.geometry,
         A = like.attributes.position.constructor,
-        [P, N, C, I] = packed(pos, nor, col, index, o),
+        [P, N, C, I] = yield* packed(pos, nor, col, index, o),
         attrs = [new A(P, 3), new A(N, 3), new A(C, 3), this.attribute(I, 1)],
         one = (this.one ??= this.attribute(new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), 16)),
-        draw = (start, count, ball) => {
+        draw = (start, count, ball, parent) => {
           const g = new (this.Geometry ??= baseGeometry(like))();
           g.setAttribute('position', attrs[0]);
           g.setAttribute('normal', attrs[1]);
           g.setAttribute('color', attrs[2]);
           g.setIndex(attrs[3]);
           g.setDrawRange(start, count);
-          const out = { mesh: this.mesh(g, b.material, 1, one), shade: this.shade(g, 1, one) };
+          const out = { mesh: this.mesh(g, b.material, 1, one, parent), shade: this.shade(g, 1, one, parent) };
+          out.mesh.boundingSphere = this.sphere(ball);
+          if (out.shade) out.shade.boundingSphere = this.sphere(ball);
           // Track shadows: each shadow map skips what it can't see, by these bounds.
-          if (out.mesh.castShadow) {
-            const G = this.sample.geometry;
-            if (G.boundingSphere == null) G.computeBoundingSphere();
-            out.mesh.boundingSphere = G.boundingSphere.clone();
-            out.mesh.boundingSphere.center.set(ball[0], ball[1], ball[2]);
-            out.mesh.boundingSphere.radius = ball[3];
-            out.mesh.frustumCulled = true;
-          }
+          out.mesh.frustumCulled = out.mesh.castShadow;
           out.mesh.visible = false;
           if (out.shade) out.shade.visible = false;
           return out;
         };
-      return { verts: P.length / 3, whole: () => draw(0, o, b.ball), cell: (c) => draw(c.start, c.count, c.ball) };
+      return { verts: P.length / 3, whole: () => draw(0, o, b.ball), cell: (c) => draw(c.start, c.count, c.ball, (b.holder ??= this.holder(this.root))) };
     }
     // Leaves out the faces of blocks that touch: two upright or level rectangles in the same place, facing each other, can't
     // be seen, and a big stack of blocks is mostly those. Both halves of a rectangle have its box, whichever way it is
     // cut. Closes the gaps in index, sets each cell's range again, and returns the new length.
-    buried(b, pos, index) {
+    *buried(b, pos, index) {
       const n = index.length / 3,
         keys = new Float64Array(n),
         sides = new Map();
       for (let t = 0; t < n; t++) {
+        if (!(t & 1023)) yield;
         const i = index[t * 3] * 3, j = index[t * 3 + 1] * 3, k = index[t * 3 + 2] * 3;
         let flat = -1,
           h1 = 17,
@@ -480,6 +503,7 @@ self.TM.cull = (() => {
         const end = c.start + c.count,
           from = c.start;
         c.start = o;
+        yield;
         for (let i = from; i < end; i += 3) {
           const s = keys[i / 3] ? sides.get(keys[i / 3]) : 0;
           if ((s & 255) > 1 && s > 511) continue;
@@ -493,15 +517,14 @@ self.TM.cull = (() => {
     }
     drop(d) {
       for (const m of [d.mesh, d.shade]) if (m) {
-        this.scene.remove(m);
+        m.parent.remove(m);
         this.own.splice(this.own.indexOf(m), 1);
         m.dispose();
       }
       d.mesh.geometry.dispose();
     }
     // The finer copies of a block, for as long as it stays among the nearest.
-    refine(b) {
-      const made = this.bake(b, this.grid[0]);
+    refine(b, made) {
       b.verts = made.verts;
       b.fine = made.whole();
       for (const c of b.cells) c.far = made.cell(c);
@@ -522,6 +545,7 @@ self.TM.cull = (() => {
 
     // Before each render: which cells are drawn in full, which blocks and cells from their simplified copies.
     frame(camera) {
+      for (const w of this.water) w.forceSinglePass = level > 0;
       if (!this.sample) return;
       const L = LEVELS[level],
         e = camera.matrixWorld.elements,
@@ -535,16 +559,27 @@ self.TM.cull = (() => {
       };
       const near = [];
       let key = '',
-        next = null; // the nearest block still waiting for its finer copies: one a frame, so none of them is felt
+        next = null; // the nearest block still waiting for its finer copies: a few milliseconds a frame, so none is felt
       for (const b of this.blocks) {
         const d = (b.away = away(b.box, x, y, z));
         if (!b.fine && d < L.mid && (!next || d < next.away)) next = b;
       }
-      if (next) this.refine(next);
+      if (this.making && this.making.b.away > L.mid * 1.5) this.making = null;
+      if (!this.making && next) this.making = { b: next, steps: this.bake(next, this.grid[0]) };
+      if (this.making) {
+        const until = performance.now() + (next?.away < L.near ? 4 : 2);
+        do {
+          const s = this.making.steps.next();
+          if (!s.done) continue;
+          this.refine(this.making.b, s.value);
+          this.making = null;
+        } while (this.making && performance.now() < until);
+      }
       for (const b of this.blocks) {
         const d = b.away,
           split = b.fine && d < L.near,
           fine = b.fine && !split && d < L.mid;
+        if (b.holder) b.holder.visible = !!split;
         show(b.far, b, !split && !fine && d < L.view, d);
         show(b.fine, b, fine, d);
         if (!split) {
@@ -567,17 +602,17 @@ self.TM.cull = (() => {
       if (key !== this.key || shadow !== this.shadow) {
         this.key = key;
         this.shadow = shadow;
-        this.fill(near, shadow);
+        this.fill(near, shadow, x, y, z);
       }
     }
     // The parts of the near cells, one instanced mesh a kind.
-    fill(near, shadow) {
+    fill(near, shadow, x, y, z) {
       for (const k of this.kinds) k.count = 0;
       for (const c of near) for (let i = 0; i < c.parts.length; i += 2) c.parts[i].count++;
       for (const k of this.kinds) {
         if (k.count > k.size) {
           for (const m of [k.mesh, k.shadow]) if (m) {
-            this.scene.remove(m);
+            m.parent.remove(m);
             this.own.splice(this.own.indexOf(m), 1);
             m.dispose();
           }
@@ -586,10 +621,12 @@ self.TM.cull = (() => {
           a.setUsage?.(35048); // DYNAMIC_DRAW
           k.mesh = this.mesh(k.geometry, k.material, 0, a);
           k.shadow = this.shade(k.geometry, 0, a);
+          for (const m of [k.mesh, k.shadow]) if (m) m.boundingSphere = this.sphere([0, 0, 0, 1]);
         }
         if (k.mesh) {
           k.mesh.count = k.count;
           k.mesh.visible = k.count > 0;
+          k.mesh.boundingSphere.center.set(x, y, z); // drawn first, so what they hide costs less
           if (k.count) k.mesh.instanceMatrix.needsUpdate = true;
         }
         if (k.shadow) {
@@ -605,9 +642,10 @@ self.TM.cull = (() => {
     }
 
     end() {
+      for (const w of this.water) w.forceSinglePass = false;
       for (const [m, mask] of this.masks) m.layers.mask = mask;
       for (const m of this.own) {
-        this.scene.remove(m);
+        m.parent?.remove(m);
         m.dispose();
       }
       for (const b of this.blocks) for (const d of [b.far, b.fine, ...b.cells.map((c) => c.far)]) d?.mesh.geometry.dispose();
@@ -616,17 +654,26 @@ self.TM.cull = (() => {
     }
   }
   let ids = 1;
+  function finish(steps) {
+    for (;;) {
+      const s = steps.next();
+      if (s.done) return s.value;
+    }
+  }
   // The corners the first `count` of index use, and that index renumbered for them.
-  function packed(pos, nor, col, index, count) {
+  function* packed(pos, nor, col, index, count) {
     const to = new Int32Array(pos.length / 3).fill(-1);
     let n = 0;
     for (let i = 0; i < count; i++) if (to[index[i]] < 0) to[index[i]] = n++;
-    const out = [pos, nor, col].map((a) => {
-        const b = new Float32Array(n * 3);
-        for (let v = 0; v < to.length; v++) if (to[v] >= 0) for (let j = 0; j < 3; j++) b[to[v] * 3 + j] = a[v * 3 + j];
-        return b;
-      }),
-      ix = new (n > 65535 ? Uint32Array : Uint16Array)(count);
+    const out = [];
+    for (const a of [pos, nor, col]) {
+      yield;
+      const b = new Float32Array(n * 3);
+      for (let v = 0; v < to.length; v++) if (to[v] >= 0) for (let j = 0; j < 3; j++) b[to[v] * 3 + j] = a[v * 3 + j];
+      out.push(b);
+    }
+    yield;
+    const ix = new (n > 65535 ? Uint32Array : Uint16Array)(count);
     for (let i = 0; i < count; i++) ix[i] = to[index[i]];
     return [...out, ix];
   }
@@ -686,7 +733,10 @@ self.TM.cull = (() => {
           live.add(s);
           pace.times.length = 0;
         }
-        step(performance.now());
+        const now = performance.now();
+        step(now);
+        hudNow = level === 0 || now - hudAt > 45;
+        if (hudNow) hudAt = now;
         s.drive.frame(camera);
       }
       // What the Drive leaves alone (water, finish boxes, joined checkpoints) is only hidden past the view distance.
@@ -762,7 +812,10 @@ self.TM.cull = (() => {
     get low() { return low; },
     // Screen pixels per CSS pixel for the renderer: a Test's level may lower it.
     ratio: (r) => (driving ? Math.min(r, LEVELS[level].ratio) : r),
-    // For tools/test/drive_perf.mjs.
+    // On a phone's levels a Test's clock and speed are written 20 times a second.
+    hud: () => !driving || hudNow,
+    get driving() { return driving; },
+    // For tools/test/drive_draw.mjs.
     get level() { return level; },
     get made() { return [...live].map((s) => ({ coarse: s.drive.verts, fine: s.drive.fine, ms: Math.round(s.drive.took), grid: s.drive.grid })); },
     lock(v) {

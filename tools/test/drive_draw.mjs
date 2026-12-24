@@ -43,7 +43,8 @@ for (const [name, shadows] of [['first Test', null], ['second Test, ultra shadow
 }
 // The block menu's thumbnails aren't watched during a Test: they still draw after it.
 await c.evaluate(`[...document.querySelectorAll('.category-panel button')].find(b=>b.innerText.trim()=='Stadium')?.click()`); await c.sleep(2500);
-const thumbs = await c.evaluate(`[...document.querySelectorAll('.tm-grid button')].filter(b=>b.offsetParent&&b.querySelector('img')?.hasAttribute('src')).length`);
+let thumbs = 0; // drawn a few at a time: slower with ultra shadows on
+for (let i = 0; i < 25 && thumbs <= 5; i++, await c.sleep(500)) thumbs = await c.evaluate(`[...document.querySelectorAll('.tm-grid button')].filter(b=>b.offsetParent&&b.querySelector('img')?.hasAttribute('src')).length`);
 check('thumbnails draw after a Test', thumbs > 5, thumbs);
 await c.shot(T + 'drive_editor.png');
 const errors = c.logs.filter((l) => /EXC|error/i.test(l) && !/Failed to|NETFAIL|favicon/.test(l));

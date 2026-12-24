@@ -600,6 +600,8 @@ ${E}.be-menu > .be-sel, .be-touch:not(.be-fold) .editor-ui > .be-sel, ${E}:has(>
   let was = '';
   function frame() {
     requestAnimationFrame(frame);
+    // A Test takes the editor off the page: looking for it then went through the whole page every frame.
+    if (self.TM.cull?.driving && !body.contains('be-touch')) return;
     const root = document.querySelector('#ui > .editor-ui');
     const touch = !!root && !!root.querySelector('.editor-side-toolbar-ui.touch') && !!hand();
     if (touch !== body.contains('be-touch')) {

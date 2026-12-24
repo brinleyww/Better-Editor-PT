@@ -1,5 +1,12 @@
 [
     {
+        "id": 61,
+        "version": "36.1",
+        "changes": [
+            "Tests run smoother, on phones most of all: fewer stutters, and lighter water, clock and far blocks"
+        ]
+    },
+    {
         "id": 60,
         "version": "36.0",
         "changes": [

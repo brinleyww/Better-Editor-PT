@@ -47562,9 +47562,9 @@
             (0, R.gn)(this, ya, "f")?.update(a),
             (0, R.gn)(this, Fa, "f").hasFinished() && null != (0, R.gn)(this, Ga, "f")
               ? (0, R.gn)(this, Sa, "f").update((0, R.gn)(this, Ga, "f"))
-              : (0, R.gn)(this, Sa, "f").update((0, R.gn)(this, Fa, "f").getSpeedKmh()),
+              : self.TM.cull.hud() && (0, R.gn)(this, Sa, "f").update((0, R.gn)(this, Fa, "f").getSpeedKmh()),
             self.TM.hud.focus((0, R.gn)(this, Fa, "f")),
-            (0, R.gn)(this, ka, "f").update((0, R.gn)(this, Fa, "f")),
+            (self.TM.cull.hud() || (0, R.gn)(this, Fa, "f").hasFinished()) && (0, R.gn)(this, ka, "f").update((0, R.gn)(this, Fa, "f")),
             (0, R.gn)(this, xa, "f").update((0, R.gn)(this, Fa, "f")),
             (0, R.gn)(this, Ua, "f").setResetCheckpointAvailable((0, R.gn)(this, jr, "m", hs).call(this)),
             (0, R.gn)(this, rs, "f")?.update(),
