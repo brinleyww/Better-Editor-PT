@@ -505,8 +505,12 @@ function windmill(seed) {
   return m;
 }
 // A ruined tower: square stone walls with a broken top, dark window slits, rubble at the foot.
-function ruin(seed) {
+// drawn: the walls' boxes overlap at the corners in two colours, so there each spot is drawn once (flatCuts), by the
+// wall that faces that way where it is tall enough. The collision mesh keeps the whole boxes.
+function ruin(seed, drawn = false) {
   const m = new Mesh();
+  const facing = [],
+    ends = [];
   const r = rng(seed);
   const W = 11,
     T = 1.4,
@@ -517,13 +521,27 @@ function ruin(seed) {
       const a = i / n,
         b = (i + 1) / n;
       const top = H - (i == 2 || i == 3 ? r.range(6, 11) : r.range(0, 3));
-      m.box(i % 2 ? 'SceneStoneB' : 'SceneStone', [x0 + (x1 - x0) * a, 0, z0 + (z1 - z0) * a], [x0 + (x1 - x0) * b + (x1 == x0 ? T : 0), top, z0 + (z1 - z0) * b + (z1 == z0 ? T : 0)]);
+      const mat = i % 2 ? 'SceneStoneB' : 'SceneStone',
+        box = [[x0 + (x1 - x0) * a, 0, z0 + (z1 - z0) * a], [x0 + (x1 - x0) * b + (x1 == x0 ? T : 0), top, z0 + (z1 - z0) * b + (z1 == z0 ? T : 0)]];
+      if (!drawn) {
+        m.box(mat, ...box);
+        continue;
+      }
+      const own = new Mesh();
+      own.box(mat, ...box);
+      const l = own.byMat.get(mat);
+      for (let k = 0; k < l.length; k += 6) {
+        const n = norm(cross(sub(l[k + 1], l[k]), sub(l[k + 2], l[k])));
+        (Math.abs(n[x1 == x0 ? 0 : 2]) > 0.5 ? facing : ends).push({ n, d: dot(n, l[k]), mat, pts: l.slice(k, k + 6) });
+      }
     }
   };
   wall(-W / 2, -W / 2, W / 2, -W / 2);
   wall(-W / 2, W / 2 - T, W / 2, W / 2 - T);
   wall(-W / 2, -W / 2, -W / 2, W / 2);
   wall(W / 2 - T, -W / 2, W / 2 - T, W / 2);
+  m.cuts = [...facing, ...ends];
+  flatCuts(m);
   for (const y of [5, 12]) {
     panelZ(m, 'SceneDark', -W / 2, -1, -0.5, 0.5, y, y + 2.6);
     panelX(m, 'SceneDark', -W / 2, -1, -0.5, 0.5, y + 2, y + 4.6);
@@ -1692,6 +1710,7 @@ function buildScenery() {
   put('House', 'House', 'Buildings', 'Houses', cabin(12, 16, 9.5, 5.5, { wall: 'SceneWall', storeys: 2 }));
   put('Windmill', 'Windmill', 'Buildings', 'Landmarks', windmill(61));
   put('Ruin', 'Ruined tower', 'Buildings', 'Landmarks', ruin(62));
+  out.at(-1).drawn = ruin(62, true);
   put('Lighthouse', 'Lighthouse', 'Buildings', 'Landmarks', lighthouse());
   put('Stand', 'Grandstand', 'Buildings', 'Stands', stand());
   put('Fence', 'Fence', 'Roadside', 'Fences and walls', fence());
@@ -1758,11 +1777,14 @@ function buildScenery() {
   // (build.js stores identical chunks once); only the top faces' material differs.
   for (const p of [...out]) {
     if (!p.mesh.byMat.has('SceneRockTop')) continue;
-    const mesh = new Mesh();
-    for (const [mat, l] of p.mesh.byMat) mesh.byMat.set(mat == 'SceneRockTop' ? 'SceneRockBare' : mat, l);
-    mesh.tris = p.mesh.tris;
-    mesh.soft = p.mesh.soft;
-    out.push({ ...p, name: p.name + 'Bare', label: p.label + ', bare', mesh, hidden: true, bareOf: p.name });
+    const bare = (from) => {
+      const mesh = new Mesh();
+      for (const [mat, l] of from.byMat) mesh.byMat.set(mat == 'SceneRockTop' ? 'SceneRockBare' : mat, l);
+      mesh.tris = from.tris;
+      mesh.soft = from.soft;
+      return mesh;
+    };
+    out.push({ ...p, name: p.name + 'Bare', label: p.label + ', bare', mesh: bare(p.mesh), ...(p.drawn && { drawn: bare(p.drawn) }), hidden: true, bareOf: p.name });
   }
   return out;
 }

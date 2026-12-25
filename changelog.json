@@ -1,5 +1,12 @@
 [
     {
+        "id": 65,
+        "version": "36.5",
+        "changes": [
+            "The corners of the ruined tower no longer flicker"
+        ]
+    },
+    {
         "id": 64,
         "version": "36.4",
         "changes": [

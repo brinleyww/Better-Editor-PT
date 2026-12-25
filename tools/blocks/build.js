@@ -605,6 +605,36 @@ function main(stock) {
     return at;
   };
 
+  // One chunk of corners and one of indices per material.
+  const meshChunks = (mesh, name) => {
+    const mats = [];
+    for (const [m, list] of mesh.byMat) {
+      if (!matIndex.has(m)) throw new Error('unknown material ' + m + ' in ' + name);
+      const idx = new Map(),
+        pos = [],
+        ind = [];
+      for (const v of list) {
+        const key = v.map((n) => n.toFixed(4)).join(',');
+        let i = idx.get(key);
+        if (i == null) {
+          i = pos.length / 3;
+          idx.set(key, i);
+          pos.push(+v[0].toFixed(4), +v[1].toFixed(4), +v[2].toFixed(4));
+        }
+        ind.push(i);
+      }
+      if (pos.length / 3 > 65535) throw new Error('too many vertices in ' + name);
+      const po = push(new Float32Array(pos)),
+        io = push(new Uint16Array(ind));
+      mats.push([matIndex.get(m), po, pos.length, io, ind.length]);
+    }
+    return mats;
+  };
+  // Parts redrawn after their release (p.drawn). Their first mesh keeps its place in the block file and the new one goes
+  // in after the block that was last at the time, so no other block moves: a page of Not So Weekly Shorts opened before
+  // an update reads single blocks out of the new file by the old table.
+  const REDRAWN = { SceneryAirship: ['SceneryRuin', 'SceneryRuinBare'] };
+
   const proxies = new Map();
   const table = [],
     gates = [];
@@ -645,25 +675,7 @@ function main(stock) {
         ind = Array.from({ length: flat.length / 3 }, (_, t) => flat.slice(3 * t, 3 * t + 3)).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).flat();
       p.ph = [-1, push(new Float32Array(c.pos)), c.pos.length, push(new Uint16Array(ind)), ind.length];
       physTris += ind.length / 3;
-    } else for (const [m, list] of p.mesh.byMat) {
-      const idx = new Map(),
-        pos = [],
-        ind = [];
-      for (const v of list) {
-        const key = v.map((n) => n.toFixed(4)).join(',');
-        let i = idx.get(key);
-        if (i == null) {
-          i = pos.length / 3;
-          idx.set(key, i);
-          pos.push(+v[0].toFixed(4), +v[1].toFixed(4), +v[2].toFixed(4));
-        }
-        ind.push(i);
-      }
-      if (pos.length / 3 > 65535) throw new Error('too many vertices in ' + p.name);
-      const po = push(new Float32Array(pos)),
-        io = push(new Uint16Array(ind));
-      mats.push([matIndex.get(m), po, pos.length, io, ind.length]);
-    }
+    } else mats.push(...meshChunks(p.mesh, p.name));
     if (!p.order) {
       // One indexed list for collision, every solid material together. bounce: the triangles of it that throw the
       // car back on plastic, the same vertices without deco, gate banners, hoops and anything in a soft box.
@@ -750,6 +762,7 @@ function main(stock) {
     // Newer parts get their boxes merged; legacy parts keep theirs box for box, so their physics cannot move.
     if (boxes.size) e.r = reg[p.name] <= LAST_LEGACY_ID ? [...boxes.values()] : mergeBoxes([...boxes.values()]);
     table.push(e);
+    for (const name of REDRAWN[p.name] ?? []) table.find((t) => t.n == name).m = meshChunks(parts.find((q) => q.name == name).drawn, name);
     if (p.detector || p.startOffset) gates.push([p, e]);
   }
   // The wasm only takes one-byte part ids, so gates share proxy slots keyed by what the wasm needs from them.
