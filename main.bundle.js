@@ -58019,7 +58019,7 @@
               (0, R.gn)(this, uh, "f").addEventListener("load", () => {
                 (0, R.gn)(this, uh, "f").classList.remove("hidden");
               })),
-            ((0, R.gn)(this, uh, "f").src = "images/logo.svg"),
+            ((0, R.gn)(this, uh, "f").src = "images/better_editor_logo.svg"),
             (0, R.gn)(this, dh, "f").appendChild((0, R.gn)(this, uh, "f")),
             Qo() || Xo()
               ? ((0, R.GG)(this, xh, document.createElement("div"), "f"),

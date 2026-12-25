@@ -1,5 +1,12 @@
 [
     {
+        "id": 64,
+        "version": "36.4",
+        "changes": [
+            "Better Editor has its own logo on the menu and its own tab icon"
+        ]
+    },
+    {
         "id": 63,
         "version": "36.3",
         "changes": [
