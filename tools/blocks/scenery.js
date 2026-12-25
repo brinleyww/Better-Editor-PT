@@ -2,7 +2,8 @@
 // Scenery category and for Auto deco (tm_autodeco.js), which places them round a track instead of building them out of
 // stock blocks. Every shape is generated here, faceted like the game's own models.
 //
-// They collide like any other block: the car hits the trunk, the rock, the wall. The collision mesh is the drawn one.
+// They collide like any other block: the car hits the trunk, the rock, the wall. The collision mesh is the drawn one
+// (cliff walls keep the overlapping ends there that flatCuts takes out of the drawn one).
 // Tall grass is the exception: its blades (SceneGrass, used nowhere else) are in build.js NO_PHYSICS, so a car drives
 // through it, and a block with nothing solid adds nothing to the physics at all.
 //
@@ -1230,7 +1231,70 @@ function stone(m, seed, c, h, { yaw = 0, jit = 0.1, cuts = 0, floor = 0, top = n
   if (top != null) flat.push([[0, 1, 0], top]);
   if (floor != null) flat.push([[0, -1, 0], -floor]);
   pts = clipPts(pts, flat);
-  if (pts.length >= 4) hullInto(m, pts, (nr, fc) => mat(nr, fc, r));
+  if (pts.length < 4) return;
+  if (!m.cuts || !planes.length) return hullInto(m, pts, (nr, fc) => mat(nr, fc, r));
+  // The faces on the planes that cut it wait for flatCuts; the rest are drawn as they are.
+  const own = new Mesh();
+  hullInto(own, pts, (nr, fc) => mat(nr, fc, r));
+  const faces = planes.map(() => null);
+  for (const [mt, l] of own.byMat)
+    for (let i = 0; i < l.length; i += 3) {
+      const t = l.slice(i, i + 3),
+        k = planes.findIndex(([n, d]) => t.every((p) => Math.abs(dot(n, p) - d) < 1e-6));
+      if (k < 0) m.tri(mt, ...t);
+      else (faces[k] ??= { n: planes[k][0], d: planes[k][1], mat: mt, pts: [] }).pts.push(...t);
+    }
+  m.cuts.push(...faces.filter(Boolean));
+}
+// Stones cut by one plane (the end of a wall) overlap on it, and where their rock differs in colour the two flicker.
+// So each spot on the plane is drawn by one stone only: the first keeps its face, the later ones lose what it covers.
+// The outline stays, and the collision mesh (BE_PLAIN) keeps the whole faces, so nothing changes for the car.
+function cutMesh() {
+  const m = new Mesh();
+  if (!process.env.BE_PLAIN) m.cuts = [];
+  return m;
+}
+function flatCuts(m) {
+  const done = [];
+  for (const { n, d, mat, pts } of m.cuts ?? []) {
+    // The face's corners in order round it (it is convex), seen from outside.
+    const c = mul(pts.reduce((s, p) => add(s, p), [0, 0, 0]), 1 / pts.length),
+      u = norm(cross(Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], n)),
+      v = cross(n, u),
+      ang = (p) => Math.atan2(dot(sub(p, c), v), dot(sub(p, c), u)),
+      poly = pts.filter((p, i) => pts.findIndex((q) => G.len(sub(p, q)) < 1e-6) == i).sort((a, b) => ang(a) - ang(b));
+    let left = [poly];
+    for (const o of done) {
+      if (Math.abs(o.d - d) > 1e-6 || dot(o.n, n) < 1 - 1e-6) continue;
+      const out = [];
+      for (const whole of left) {
+        const bits = [];
+        let P = whole;
+        // Edge by edge: what lies outside the edge is kept, the rest goes on to the next.
+        for (let i = 0; i < o.poly.length && P.length; i++) {
+          const a = o.poly[i],
+            side = norm(cross(n, sub(o.poly[(i + 1) % o.poly.length], a))),
+            h = P.map((p) => dot(side, sub(p, a))),
+            half = (sign) => P.flatMap((p, j) => {
+              const k = (j + 1) % P.length,
+                x = h[j] * sign,
+                y = h[k] * sign,
+                r = x >= -1e-6 ? [p] : [];
+              if ((x > 1e-6 && y < -1e-6) || (x < -1e-6 && y > 1e-6)) r.push(add(p, mul(sub(P[k], p), x / (x - y))));
+              return r;
+            });
+          if (h.some((x) => x < -1e-6)) bits.push(half(-1));
+          P = h.some((x) => x > 1e-6) ? half(1) : [];
+        }
+        // P is now the covered part: none, and the piece stays whole.
+        out.push(...(P.length ? bits : [whole]));
+      }
+      left = out;
+    }
+    done.push({ n, d, poly });
+    for (const P of left) for (let i = 2; i < P.length; i++) m.triFacing(mat, P[0], P[i - 1], P[i], n);
+  }
+  return m;
 }
 // A wall of layered stone from a to b at the foot (x, z): bands of rough blocks a layer or so tall, each band a little
 // narrower than the one under it, the top worn flat. planes cut its ends flat, so walls set end to end meet face to
@@ -1261,17 +1325,17 @@ function wallInto(m, r, a, b, h, D, planes = [], { band = 4.7, piece = 6.8, step
 }
 const END_X = [[[1, 0, 0], 10], [[-1, 0, 0], 10]];
 function cliffWall(seed, L, h, D = 9) {
-  const m = new Mesh();
+  const m = cutMesh();
   wallInto(m, rng(seed), [-L / 2 - 2, 0], [L / 2 + 2, 0], h, D, [[[1, 0, 0], L / 2], [[-1, 0, 0], L / 2]]);
-  return m;
+  return flatCuts(m);
 }
 // The same wall turning a corner: in from the -x side of the block to its middle, then out of the +z side.
 function cliffCorner(seed, h, D = 9) {
-  const m = new Mesh();
+  const m = cutMesh();
   const r = rng(seed);
   wallInto(m, r, [-12, 0], [D / 2, 0], h, D, [[[-1, 0, 0], 10]]);
   wallInto(m, r, [0, -D / 2], [0, 12], h, D, [[[0, 0, 1], 10]]);
-  return m;
+  return flatCuts(m);
 }
 // A shelf of rock in three worn-flat tiers, each set back from the one under it.
 function ledge(seed) {
@@ -1295,13 +1359,13 @@ function ledge(seed) {
 }
 // An overhang: a mass of layered rock with a great slab on top jutting out over the -z side.
 function overhang(seed) {
-  const m = new Mesh();
+  const m = cutMesh();
   const r = rng(seed);
   wallInto(m, r, [-11, 2.6], [11, 2.6], 10.4, 9.4, END_X);
   // The slab: its back half lies on the mass, its front reaches 6 past the mass's face.
   for (const x of [-5, 5])
     stone(m, Math.floor(r() * 1e9), [x, 11.6, -0.4], [5.6, 1.9, 7.6], { yaw: r.range(-0.12, 0.12), jit: 0.12, floor: 9.9, planes: END_X, mat: shadeMat('SceneRockB') });
-  return m;
+  return flatCuts(m);
 }
 // A hoodoo: a column of soft rock in worn bands, pinched in and out as it rises, under a hard cap stone.
 function hoodooInto(m, seed, at, h) {
@@ -1398,25 +1462,25 @@ function ridge(seed) {
 }
 // A natural bridge: a thick deck of layered rock on two piers, clear underneath across the middle block.
 function naturalBridge(seed) {
-  const m = new Mesh();
+  const m = cutMesh();
   const r = rng(seed);
   for (const s of [-1, 1]) wallInto(m, r, [s * 14, -6], [s * 14, 6], 12, 7.6, [[[-s, 0, 0], -10.4]], { band: 4, piece: 6, step: 0.04 });
   for (const z of [-3, 3])
     for (const x of [-13, 0, 13])
       stone(m, Math.floor(r() * 1e9), [x, 14, z + r.range(-0.3, 0.3)], [x ? 6.2 : 7.6, 2.8, 3.6], { yaw: r.range(-0.08, 0.08), jit: 0.12, floor: x ? 10 : 11.2, top: 16.6 + r.range(0, 0.5), mat: (nr) => (nr[1] > 0.62 ? 'SceneRockTop' : nr[1] < -0.5 ? 'SceneRockB' : 'SceneRock') });
-  return m;
+  return flatCuts(m);
 }
 // A rock tunnel over one block of road along z: walls of layered rock either side of a 21-wide opening and a roof 12
 // up, all flat where they face the road. Its ends are cut flat at the block's edges, so tunnels set end to end run on.
 function tunnel(seed) {
-  const m = new Mesh();
+  const m = cutMesh();
   const r = rng(seed);
   const ends = [[[0, 0, 1], 10], [[0, 0, -1], 10]];
   for (const s of [-1, 1]) wallInto(m, r, [s * 14.4, -12], [s * 14.4, 12], 12.4, 7.6, [...ends, [[-s, 0, 0], -10.6]], { band: 4.2, piece: 7, step: 0.04 });
   for (const z of [-6.6, 0, 6.6])
     for (const x of [-10.5, 0, 10.5])
       stone(m, Math.floor(r() * 1e9), [x, 14.6, z + r.range(-0.3, 0.3)], [x ? 7 : 6.6, 2.9, 4], { yaw: r.range(-0.1, 0.1), jit: 0.12, floor: 12, planes: ends, mat: (nr) => (nr[1] > 0.62 ? 'SceneRockTop' : nr[1] < -0.5 ? 'SceneRockB' : 'SceneRock') });
-  return m;
+  return flatCuts(m);
 }
 // A ring of standing stones.
 function standingStones(seed) {

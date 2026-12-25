@@ -1,5 +1,12 @@
 [
     {
+        "id": 63,
+        "version": "36.3",
+        "changes": [
+            "The ends of cliff walls no longer flicker. The same goes for the rock overhang, natural bridge and rock tunnel. They drive exactly as before"
+        ]
+    },
+    {
         "id": 62,
         "version": "36.2",
         "changes": [
