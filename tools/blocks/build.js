@@ -4,14 +4,15 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { buildSurface, buildChicaneGrass } = require('./catalog');
+const { buildSurface, buildChicaneGrass, buildClimbs, inRings } = require('./catalog');
 const { buildShared } = require('./shared');
 const { buildIce } = require('./ice');
 const { buildPipes } = require('./pipes');
 const { buildExtras } = require('./extras');
 const { buildStockBlocks, buildUnders } = require('./stockblocks');
+const { buildFits, buildClimbFits } = require('./fits');
 const { buildMagnet, MAGNET_MATS } = require('./magnet');
-const { buildScenery, buildFestive } = require('./scenery');
+const { buildScenery, buildFestive, buildClouds } = require('./scenery');
 const { loadStockParts } = require('./stock/parts');
 const { rasterTiles } = require('./geom');
 
@@ -42,7 +43,7 @@ const litAll = (o, keep = []) => Object.fromEntries(Object.entries(o).map(([m, h
 // Stock gate colours, straight from road.glb. The game hands a glb colour factor and a hex colour's raw bytes to the
 // renderer the same way, so the factor x 255 as hex, unlit, looks exactly like the stock gate.
 const stockHex = (...f) => '#' + f.map((c) => Math.round(c * 255).toString(16).padStart(2, '0')).join('');
-const STOCK_MATS = ['StartLine', 'Checkpoint', 'Finish', 'FinishWhite', 'FinishBlack', 'RoadBarrier', 'TechDeck', 'TechEdgeRed', 'TechEdgeWhite', 'TechDeckB', 'RoadDeckB', 'RoadSeam', 'RoadUnder', 'RoadKerb'];
+const STOCK_MATS = ['StartLine', 'Checkpoint', 'Finish', 'FinishWhite', 'FinishBlack', 'RoadBarrier', 'TechDeck', 'TechEdgeRed', 'TechEdgeWhite', 'TechDeckB', 'RoadDeckB', 'RoadSeam', 'RoadUnder', 'RoadKerb', 'BlockSurface', 'SceneCloud', 'SceneCloudB'];
 const MATERIALS = litAll({
   PlasticDeck: '#f2c230',
   PlasticDeckB: '#e4b222',
@@ -279,13 +280,19 @@ const MATERIALS = litAll({
   FestBulbRed: '#ff3b30',
   FestBulbGreen: '#35e06a',
   FestBulbBlue: '#3d8bff',
+  // The ground under banks and slopes (fits.js): the stock Block's own colour (blocks.glb), here and in every season and
+  // colour slot (BLOCK, from main.bundle.js). Added last.
+  BlockSurface: stockHex(0.2079, 0.2079, 0.2079),
+  // Clouds (scenery.js buildClouds): as white as it gets, so that their shaded side is still light. Added last.
+  SceneCloud: stockHex(1, 1, 1),
+  SceneCloudB: stockHex(0.86, 0.91, 1),
 }, [...STOCK_MATS, 'FinishBox', 'SceneWindow', 'CpJoinPost', 'CpJoinBanner', 'BoxSeamBlack', 'FestSpark', 'FestGlow', 'FestBulbRed', 'FestBulbGreen', 'FestBulbBlue']);
 
 // Drawn but never collided with: the car sinks through water instead of driving on it, and drives through scenery's
 // tall grass (SceneGrass is only its blades) instead of stopping dead against it. An expandable checkpoint's arch is
 // drawn without the posts between pieces, so it never collides: a hidden post would stop a car in the middle of the gate.
 // Festive lights, their wires and firework sparks hang over the road, so they are drawn only too.
-const NO_PHYSICS = ['Water', 'WaterSide', 'FxTurboB', 'FxSuperB', 'FxResetB', 'FxNoEngineB', 'FxNoBrakeB', 'FxNoSteerB', 'FxCruiseB', 'FxFragileB', 'FxReactorB', 'FxReactor2B', 'FxSlowB', 'FxUltraB', 'FxBumperB', 'FxBumper2B', 'VehGlyph', 'VehIconDark', 'VehSnowB', 'VehRallyB', 'VehDesertB', 'VehStadiumB', 'FinishBox', 'SceneGrass', 'CpJoinPost', 'CpJoinBanner', 'BoxSeam', 'BoxSeamBlack', 'FestWire', 'FestSpark', 'FestGlow', 'FestBulbRed', 'FestBulbGreen', 'FestBulbBlue'];
+const NO_PHYSICS = ['SceneCloud', 'SceneCloudB', 'Water', 'WaterSide', 'FxTurboB', 'FxSuperB', 'FxResetB', 'FxNoEngineB', 'FxNoBrakeB', 'FxNoSteerB', 'FxCruiseB', 'FxFragileB', 'FxReactorB', 'FxReactor2B', 'FxSlowB', 'FxUltraB', 'FxBumperB', 'FxBumper2B', 'VehGlyph', 'VehIconDark', 'VehSnowB', 'VehRallyB', 'VehDesertB', 'VehStadiumB', 'FinishBox', 'SceneGrass', 'CpJoinPost', 'CpJoinBanner', 'BoxSeam', 'BoxSeamBlack', 'FestWire', 'FestSpark', 'FestGlow', 'FestBulbRed', 'FestBulbGreen', 'FestBulbBlue'];
 // Materials that drive as their own surface wherever they sit inside a part of another one (part.r regions):
 // penalty grass (2) and dirt verges (5).
 const REGION_U = { Grass: 2, GrassB: 2, DirtVerge: 5, DirtVergeB: 5 };
@@ -356,6 +363,9 @@ const sceneSlot = (i) => {
 const BARRIER = { 2: { RoadBarrier: '#898989' }, 3: { RoadBarrier: '#211001' } };
 // So does the bump road, which joins the stock road: its Road, RoadEdgeRed and RoadEdgeWhite per season.
 const TECH = { 2: { TechDeck: '#5077b2', TechDeckB: '#4870a8', TechEdgeRed: '#1f3d6b', TechEdgeWhite: '#ffffff' }, 3: { TechDeck: '#997240', TechDeckB: '#8e6a3b', TechEdgeRed: '#5b2424', TechEdgeWhite: '#510808' } };
+// The stock Block's colour in the game's own slots, for the ground under banks and slopes (fits.js).
+const BLOCK = { 2: { BlockSurface: '#878787' }, 3: { BlockSurface: '#b78f5b' } };
+const BLOCK_CUSTOM = ['#131313', '#501b1b', '#7f4d2b', '#93862d', '#2a5e30', '#236363', '#20244b', '#592759', '#302318'];
 // The road kit's own materials follow the stock road and its barrier through the seasons.
 const ROAD_KIT = (n) => ({ ...BARRIER[n], ...TECH[n], RoadDeckB: TECH[n].TechDeck, RoadSeam: TECH[n].TechDeck, RoadUnder: TECH[n].TechDeck, RoadKerb: BARRIER[n].RoadBarrier });
 const PALETTES = {
@@ -403,9 +413,9 @@ const PALETTES = {
   // penalty grass take Stadium's colours, the concrete the custom slots too.
   RoadKit: litSlots([
     { id: 1, colors: {} },
-    { id: 2, colors: { ...ROAD_KIT(2), Grass: '#e6eef2', GrassB: '#d8e4ea', Concrete: '#b9c4cf' } },
-    { id: 3, colors: { ...ROAD_KIT(3), Grass: '#c9a86a', GrassB: '#bf9c5e', Concrete: '#c9b38f' } },
-    ...CUSTOM_IDS.map((id, i) => ({ id, colors: { Concrete: PLASTIC_CUSTOM[i] } })),
+    { id: 2, colors: { ...ROAD_KIT(2), ...BLOCK[2], Grass: '#e6eef2', GrassB: '#d8e4ea', Concrete: '#b9c4cf' } },
+    { id: 3, colors: { ...ROAD_KIT(3), ...BLOCK[3], Grass: '#c9a86a', GrassB: '#bf9c5e', Concrete: '#c9b38f' } },
+    ...CUSTOM_IDS.map((id, i) => ({ id, colors: { Concrete: PLASTIC_CUSTOM[i], BlockSurface: BLOCK_CUSTOM[i] } })),
   ]),
   // Scenery: its own category, after Grass in the editor.
   Scenery: litSlots([
@@ -561,13 +571,13 @@ function main(stock) {
   const reg = fs.existsSync(idsFile) ? JSON.parse(fs.readFileSync(idsFile, 'utf8')) : {};
   let nextId = Math.max(FIRST_ID - 1, ...Object.values(reg)) + 1;
   // New kits and sets go at the end: ids are handed out in this order the first time a block is built.
-  const parts = [...buildSurface('Plastic'), ...buildSurface('Wood'), ...buildShared(), ...buildIce(), ...buildSurface('Dirt'), ...buildSurface('Grass'), ...buildPipes(), ...buildExtras(), ...buildSurface('RoadKit'), ...buildStockBlocks(stock), ...buildMagnet(), ...buildScenery(), ...buildUnders(), ...buildChicaneGrass(), ...buildFestive()];
+  const parts = [...buildSurface('Plastic'), ...buildSurface('Wood'), ...buildShared(), ...buildIce(), ...buildSurface('Dirt'), ...buildSurface('Grass'), ...buildPipes(), ...buildExtras(), ...buildSurface('RoadKit'), ...buildStockBlocks(stock), ...buildMagnet(), ...buildScenery(), ...buildUnders(), ...buildChicaneGrass(), ...buildFestive(), ...buildFits(stock), ...buildClimbs(), ...buildClimbFits(), ...buildClouds()];
   // Collision meshes: the same blocks built again without the surface patterns. The pattern strips are coplanar,
   // so they only cost the physics time; the plain mesh has the same shape with far fewer triangles.
   process.env.BE_PLAIN = '1';
   for (const k of Object.keys(require.cache)) if (k.includes(path.sep + 'blocks' + path.sep)) delete require.cache[k];
   const C = require('./catalog');
-  const plain = new Map([...C.buildSurface('Plastic'), ...C.buildSurface('Wood'), ...require('./shared').buildShared(), ...require('./ice').buildIce(), ...C.buildSurface('Dirt'), ...C.buildSurface('Grass'), ...require('./pipes').buildPipes(), ...require('./extras').buildExtras(), ...C.buildSurface('RoadKit'), ...require('./stockblocks').buildStockBlocks(stock), ...require('./magnet').buildMagnet(), ...require('./scenery').buildScenery(), ...require('./stockblocks').buildUnders(), ...C.buildChicaneGrass(), ...require('./scenery').buildFestive()].map((q) => [q.name, q.mesh]));
+  const plain = new Map([...C.buildSurface('Plastic'), ...C.buildSurface('Wood'), ...require('./shared').buildShared(), ...require('./ice').buildIce(), ...C.buildSurface('Dirt'), ...C.buildSurface('Grass'), ...require('./pipes').buildPipes(), ...require('./extras').buildExtras(), ...C.buildSurface('RoadKit'), ...require('./stockblocks').buildStockBlocks(stock), ...require('./magnet').buildMagnet(), ...require('./scenery').buildScenery(), ...require('./stockblocks').buildUnders(), ...C.buildChicaneGrass(), ...require('./scenery').buildFestive(), ...require('./fits').buildFits(stock), ...C.buildClimbs(), ...require('./fits').buildClimbFits(), ...require('./scenery').buildClouds()].map((q) => [q.name, q.mesh]));
   delete process.env.BE_PLAIN;
   const seen = new Set();
   const matNames = Object.keys(MATERIALS),
@@ -611,7 +621,31 @@ function main(stock) {
     for (const [m] of p.mesh.byMat) if (!matIndex.has(m)) throw new Error('unknown material ' + m + ' in ' + p.name);
 
     const mats = [];
-    for (const [m, list] of p.mesh.byMat) {
+    // One list of corners for every material of the part, and one for its collision mesh, in the part's own order.
+    const listed = (lists) => {
+      const at = new Map();
+      for (const list of lists)
+        for (const v of list) {
+          const key = v.map((n) => n.toFixed(4)).join(',');
+          if (!at.has(key)) at.set(key, { key, v, o: p.order(v) });
+        }
+      const all = inRings([...at.values()]),
+        idx = new Map(all.map(({ key }, i) => [key, i]));
+      return { pos: all.flatMap(({ v }) => v.map((n) => +n.toFixed(4) + 0)), of: (list) => list.map((v) => idx.get(v.map((n) => n.toFixed(4)).join(','))) };
+    };
+    if (p.order) {
+      const { pos, of } = listed(p.mesh.byMat.values());
+      if (pos.length / 3 > 65535) throw new Error('too many vertices in ' + p.name);
+      const po = push(new Float32Array(pos));
+      for (const [m, list] of p.mesh.byMat) mats.push([matIndex.get(m), po, pos.length, push(new Uint16Array(of(list))), list.length]);
+      const solid = [...plain.get(p.name).byMat.values()],
+        c = listed(solid),
+        // In one order, whichever order the materials came in.
+        flat = c.of(solid.flat()),
+        ind = Array.from({ length: flat.length / 3 }, (_, t) => flat.slice(3 * t, 3 * t + 3)).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).flat();
+      p.ph = [-1, push(new Float32Array(c.pos)), c.pos.length, push(new Uint16Array(ind)), ind.length];
+      physTris += ind.length / 3;
+    } else for (const [m, list] of p.mesh.byMat) {
       const idx = new Map(),
         pos = [],
         ind = [];
@@ -630,7 +664,7 @@ function main(stock) {
         io = push(new Uint16Array(ind));
       mats.push([matIndex.get(m), po, pos.length, io, ind.length]);
     }
-    {
+    if (!p.order) {
       // One indexed list for collision, every solid material together. bounce: the triangles of it that throw the
       // car back on plastic, the same vertices without deco, gate banners, hoops and anything in a soft box.
       const idx = new Map(),
@@ -758,8 +792,9 @@ function main(stock) {
 
   // A readable list of everything in the catalogue, by surface, tab and section.
   const bare = table.filter((p) => p.bo).length,
-    hidden = table.filter((p) => p.h).length - bare;
-  const lines = ['# Block list', '', 'Generated by tools/blocks/build.js. ' + (table.length - hidden - bare) + ' blocks in the menu' + (hidden ? ', ' + hidden + ' older ones that tracks can still have but the menu no longer offers (not listed here: the turbo roulette, the old reactor down and oriented plates and the round finish hoops)' : '') + (bare ? ', and ' + bare + ' bare rocks: the grassy rocks, boulders and formations with their grass turned off (the Scenery grass toggle)' : '') + '.', ''];
+    auto = parts.filter((p) => p.autoOnly).length, // hidden too, but new: ground only Auto deco places (fits.js)
+    hidden = table.filter((p) => p.h).length - bare - auto;
+  const lines = ['# Block list', '', 'Generated by tools/blocks/build.js. ' + (table.length - hidden - bare - auto) + ' blocks in the menu' + (hidden ? ', ' + hidden + ' older ones that tracks can still have but the menu no longer offers (not listed here: the turbo roulette, the old reactor down and oriented plates and the round finish hoops)' : '') + (auto ? ', ' + auto + ' pieces of ground under low slopes and bumps that only Auto deco places' : '') + (bare ? ', and ' + bare + ' bare rocks: the grassy rocks, boulders and formations with their grass turned off (the Scenery grass toggle)' : '') + '.', ''];
   for (const [f, surface] of FAMILIES.entries()) {
     const own = table.filter((p) => p.f == f && !p.h);
     lines.push('## ' + (FAMILY_TITLE[surface] ?? surface) + ' (' + own.length + ')', '');

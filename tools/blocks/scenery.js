@@ -2349,4 +2349,108 @@ function buildFestive() {
   return out;
 }
 
-module.exports = { buildScenery, buildFestive, hull };
+// ---- clouds -------------------------------------------------------------------------------------------------------
+// A cumulus cloud: round balls [x, z, how high its middle is, radius] on one flat foot, the higher faces a shade lighter.
+// Nothing to drive into (build.js NO_PHYSICS). white in every season and colour slot.
+function cloud(seed, balls, flat = 0.9) {
+  const BIG = 1.9; // a small one is some twelve tiles wide, a bank close to fifty
+  const m = new Mesh();
+  const r = rng(seed);
+  for (const [x, z, y, q] of balls.map((e) => e.map((v) => v * BIG))) hullInto(m, blobPts(r, [x, y, z], [q, q * flat, q], { n: 30, lump: 0.07, floor: 0 }), byUp('SceneCloud', 'SceneCloudB', -0.1));
+  return m;
+}
+
+// Rings of points round an axis, joined by faces: ring(k, i) is point i of ring k, mat(k, i) the material of the face after it.
+function shell(m, rings, n, ring, mat) {
+  const mid = (k) => mul([...Array(n)].reduce((a, _, i) => add(a, ring(k, i)), [0, 0, 0]), 1 / n);
+  for (let k = 0; k + 1 < rings; k++) {
+    const c = mul(add(mid(k), mid(k + 1)), 0.5);
+    for (let i = 0; i < n; i++) {
+      const q = [ring(k, i), ring(k, i + 1), ring(k + 1, i + 1), ring(k + 1, i)];
+      m.quadFacing(mat(k, i), ...q, sub(mul(q.reduce(add), 0.25), c));
+    }
+  }
+}
+// A hot air balloon, its colour in stripes with white, over a wicker basket.
+function balloon() {
+  const m = new Mesh(),
+    n = 24,
+    P = [[6.5, 27], [10, 33], [17, 42], [24, 52], [29, 63], [31, 74], [29.5, 85], [25, 94.5], [17.5, 102], [8.5, 106.5], [0.8, 108]];
+  // (Each stripe bulges a little between its seams.)
+  const at = (k, i) => { const a = (i / n) * TAU, q = P[k][0] * (i % 3 ? 1.025 : 0.985); return [Math.cos(a) * q, P[k][1], Math.sin(a) * q]; };
+  shell(m, P.length, n, at, (k, i) => (k == 0 ? 'SceneRoofB' : Math.floor(i / 3) % 2 ? 'FestSnow' : k == P.length - 2 ? 'SceneRoofB' : 'SceneRoof'));
+  // Its mouth, dark inside.
+  for (let i = 0; i < n; i++) m.triFacing('SceneDark', [0, 30, 0], at(0, i), at(0, i + 1), [0, -1, 0]);
+  for (const [x, z] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) m.beam('SceneDark', [x * 4.6, 7.5, z * 4.6], [x * 4.4, 27.4, z * 4.4], 0.22);
+  // The basket: weave in bands, a thick rim, the burner on a bar.
+  for (let y = 0; y < 3; y++) m.box(y % 2 ? 'SceneWoodB' : 'SceneWood', [-4.6 - 0.12 * (y % 2), y * 2.4, -4.6 - 0.12 * (y % 2)], [4.6 + 0.12 * (y % 2), y * 2.4 + 2.4, 4.6 + 0.12 * (y % 2)]);
+  m.box('SceneRoofB', [-5.2, 7.2, -5.2], [5.2, 8.4, 5.2]);
+  m.beam('SceneMetal', [-4.5, 16.5, 0], [4.5, 16.5, 0], 0.3);
+  m.box('SceneMetal', [-1.1, 15.6, -1.1], [1.1, 19, 1.1]);
+  return m;
+}
+// An airship, along x: a long ribbed hull of cloth with fins and bands in its colour, a wooden ship hung under it.
+function airship() {
+  const m = new Mesh(),
+    n = 20,
+    Y = 88,
+    P = [];
+  for (let k = 0; k <= 18; k++) {
+    const t = k / 9 - 1, // from the stern to the bow
+      q = Math.max(0.02, 1 - Math.abs(t) ** (t < 0 ? 2.1 : 2.8));
+    P.push([t * 108, 34 * q ** (t < 0 ? 0.72 : 0.6)]);
+  }
+  const at = (k, i) => { const a = ((i + 0.5) / n) * TAU, q = P[k][1] * (k % 2 ? 1.012 : 0.99); return [P[k][0], Y + Math.sin(a) * q, Math.cos(a) * q]; };
+  const band = (k) => k < 2 || k == 5 || k == 9 || k == 13 || k > 16;
+  shell(m, P.length, n, at, (k, i) => (band(k) ? 'SceneRoof' : (i + 10) % 5 == 2 ? 'FestSnowB' : 'FestSnow'));
+  for (const k of [0, 18]) for (let i = 0; i < n; i++) m.triFacing('SceneRoof', [P[k][0], Y, 0], at(k, i), at(k, i + 1), [k ? 1 : -1, 0, 0]);
+  // Fins.
+  for (const [dy, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const c = [-84, Y, 0],
+      p = (x, out, side) => [x, c[1] + dy * out + dz * side, dz * out + dy * side];
+    const F = [[-58, 24], [-82, 47], [-112, 50], [-112, 34], [-104, 6]];
+    for (const s of [1, -1]) for (let i = 1; i + 1 < F.length; i++) m.triFacing('SceneRoof', p(...F[0], s), p(...F[i], s), p(...F[i + 1], s), sub(p(0, 0, s), p(0, 0, 0)));
+    for (let i = 0; i < F.length; i++) { const [a, b] = [F[i], F[(i + 1) % F.length]]; m.quadFacing('SceneRoofB', p(...a, 1), p(...b, 1), p(...b, -1), p(...a, -1), sub(p((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0), p(-92, 30, 0))); }
+  }
+  // The ship: planks in strakes, a deck, a rail, a cabin at the stern and the screw behind it.
+  const H = [];
+  for (let k = 0; k <= 12; k++) { const t = k / 6 - 1; H.push([t * 68, 20 * Math.sqrt(Math.max(0.03, 1 - Math.abs(t) ** 3)), Math.max(0, Math.abs(t) - 0.55) * 26]); }
+  const S = [[0, 0.25], [6, 0.62], [13, 0.88], [25, 1]]; // up the side: how high, how wide
+  for (let k = 0; k < 12; k++) {
+    const [a, b] = [H[k], H[k + 1]],
+      p = (h, j, s) => [h[0], Math.min(25, S[j][0] + h[2] * (1 - S[j][0] / 25)), s * h[1] * S[j][1]];
+    for (const s of [1, -1]) for (let j = 0; j < 3; j++) m.quadFacing(['SceneWoodB', 'SceneWood', 'SceneTimber'][j], p(a, j, s), p(b, j, s), p(b, j + 1, s), p(a, j + 1, s), [0, j ? 0 : -0.5, s]);
+    m.quadFacing('SceneWoodB', p(a, 0, 1), p(b, 0, 1), p(b, 0, -1), p(a, 0, -1), [0, -1, 0]);
+    m.quadFacing('SceneWood', p(a, 3, 1), p(b, 3, 1), p(b, 3, -1), p(a, 3, -1), [0, 1, 0]);
+    for (const s of [1, -1]) {
+      const [q, w] = [p(a, 3, s), p(b, 3, s)].map((v) => [v[0], v[1], v[2] * 0.94]);
+      m.beam('SceneWoodB', [q[0], 29.6, q[2]], [w[0], 29.6, w[2]], 0.5);
+      if (k) m.beam('SceneWoodB', [q[0], 24.8, q[2]], [q[0], 29.6, q[2]], 0.4);
+      if (k % 3 == 1) m.beam('SceneDark', [q[0], 29, q[2]], [q[0] * 1.02, 60, q[2] * 1.02], 0.28);
+    }
+  }
+  for (const e of [H[0], H[12]]) for (const s of [1, -1]) for (let j = 0; j < 3; j++) { const y = (j) => Math.min(25, S[j][0] + e[2] * (1 - S[j][0] / 25)), x = e[0]; m.quadFacing('SceneWoodB', [x, y(j), 0], [x, y(j), s * e[1] * S[j][1]], [x, y(j + 1), s * e[1] * S[j + 1][1]], [x, y(j + 1), 0], [e[0] > 0 ? 1 : -1, 0, 0]); }
+  m.box('SceneRoof', [-52, 38, -12], [-22, 41, 12]);
+  m.box('SceneSail', [-49, 25, -10], [-25, 38, 10]);
+  for (const s of [1, -1]) for (const x of [-44, -34]) m.box('SceneWindow', [x - 2, 29, s > 0 ? 10 : -10.3], [x + 5, 34.5, s > 0 ? 10.3 : -10]);
+  m.box('SceneWindow', [-25, 29, -6], [-24.7, 34.5, 6]);
+  m.beam('SceneMetal', [-64, 14, 0], [-78, 14, 0], 1);
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4; m.beam('SceneMetal', [-77, 14, 0], [-77.6, 14 + Math.sin(a) * 12, Math.cos(a) * 12], 1.1); }
+  return m;
+}
+
+// The Sky tab. Built after every other set (build.js), so the block file's older bytes stay where they were.
+function buildClouds() {
+  const out = [];
+  const put = (name, label, mesh, sub = 'Clouds') => out.push({ name: 'Scenery' + name, label, tab: 'Sky', sub, surface: 'Scenery', mesh, u: null });
+  put('CloudSmall', 'Cloud, small', cloud(401, [[0, 0, 5, 8.5], [-9.5, 1.5, 3, 5.5], [9, -1, 3.4, 6.2]]));
+  put('Cloud', 'Cloud', cloud(402, [[-3, 0, 9, 14], [14, 2, 6, 10.5], [-19, -2, 5, 9], [25, -1, 3, 6.5], [5, -9, 4, 9], [-8, 9, 4, 8.5]]));
+  put('CloudTall', 'Cloud, tall', cloud(403, [[0, 0, 11, 16], [-2, 1, 27, 12], [6, -2, 38, 7.5], [17, 3, 7, 11], [-18, -3, 6, 11], [-28, 1, 3, 6.5], [4, 11, 6, 10], [28, 1, 3, 6]]));
+  put('CloudBank', 'Cloud bank', cloud(404, [[-6, 0, 12, 19], [20, 3, 9, 15], [-33, -2, 8, 14], [42, 0, 5, 10.5], [-52, 1, 4, 8.5], [6, -13, 5, 12], [-20, 12, 5, 12], [58, 1, 2.5, 6], [30, -8, 5, 10]]));
+  put('CloudSwell', 'Cloud, low swell', cloud(405, [[0, 0, -3, 26], [22, 9, -3, 17], [-21, -8, -3, 18], [-8, 19, -3, 16], [10, -20, -3, 16]], 0.5));
+  put('Balloon', 'Hot air balloon', balloon(), 'Aircraft');
+  put('Airship', 'Airship', airship(), 'Aircraft');
+  return out;
+}
+
+module.exports = { buildScenery, buildFestive, buildClouds, hull };

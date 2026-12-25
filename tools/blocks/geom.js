@@ -133,7 +133,7 @@ const SMOOTH = 2.5 * (Math.PI / 180);
 
 // Turns a horizontal path, a height function y(s) and a roll function roll(s) into sampled frames.
 // roll > 0 lifts the left side. The pivot is the slab's bottom centre, the same pivot stock tilted parts use.
-function roadRings(path, { y = () => 0, roll = () => 0, step = 5, arcStep = 5, offset = () => 0, marks = [] } = {}) {
+function roadRings(path, { y = () => 0, roll = () => 0, step = 5, arcStep = 5, offset = () => 0, marks = [], even = 0 } = {}) {
   const all = [];
   for (const seg of path.segs) {
     const st = seg.arc ? arcStep : step,
@@ -170,6 +170,18 @@ function roadRings(path, { y = () => 0, roll = () => 0, step = 5, arcStep = 5, o
     for (let q = 0; q < 4; q++) t += bend(a + ((b - a) * q) / 4, a + ((b - a) * (q + 1)) / 4);
     const n = Math.min(Math.ceil(t / SMOOTH), Math.floor((b - a) / 0.2));
     for (let i = 1; i < n; i++) fine.push(a + ((b - a) * i) / n);
+  }
+  // even: cuts at the pattern's marks and as many alike between them as keep them `even` apart at most, whatever the
+  // height does: shapes that turn alike then have the same cuts, and build.js stores their triangle lists once.
+  // Or the cuts themselves, as places along the path.
+  if (Array.isArray(even)) fine.splice(0, fine.length, ...even);
+  else if (even) {
+    const own = [0, ...marks.filter((v) => v > 1e-3 && v < path.length - 1e-3), path.length].sort((a, b) => a - b);
+    fine.length = 0;
+    own.forEach((v, k) => {
+      if (k) for (let i = 1, a = own[k - 1], n = Math.ceil((v - a) / even - 1e-6); i < n; i++) fine.push(a + ((v - a) * i) / n);
+      fine.push(v);
+    });
   }
   const ss = [];
   for (const v of fine) {
@@ -230,11 +242,11 @@ function wallRings(h, zw = -10, step = 5, y0 = 0) {
 
 // Sweeps closed convex polygons along rings. `polys(ring)` returns [{pts:[[x,y],...], mats:(edge, ring)=>material, cap}],
 // with pts counter-clockwise in (R,U) as seen from behind the travel direction. Vertex counts must not change along the path.
-function sweep(mesh, rings, polys0) {
+function sweep(mesh, rings, polys0, splits) {
   // Each ring knows where the next one is, so a pattern can tell a thin seam band from a full panel.
   for (let k = 0; k < rings.length; k++) rings[k].next = k + 1 < rings.length ? rings[k + 1].s : rings[k].s;
   const place = (r, pt) => add(add(r.p, mul(r.R, pt[0])), mul(r.U, pt[1]));
-  const polys = splitTwisted(rings, polys0, place);
+  const polys = splitTwisted(rings, polys0, splits);
   const first = polys(rings[0]);
   for (let pi = 0; pi < first.length; pi++) {
     const n = first[pi].pts.length;
@@ -270,8 +282,10 @@ function sweep(mesh, rings, polys0) {
 // along the diagonal into a ridge (0.1-0.2 units on a banking road, felt as a bump every cut).
 // Those edges are split into strips narrow enough that every quad is close to flat.
 const TWIST = 0.02;
-function splitTwisted(rings, polys, place) {
-  const P0 = polys(rings[0]),
+// given: [polygon][edge] counts to use as they are instead (twistSplits of another path, or of several).
+function twistSplits(rings, polys) {
+  const place = (r, pt) => add(add(r.p, mul(r.R, pt[0])), mul(r.U, pt[1])),
+    P0 = polys(rings[0]),
     splits = P0.map((p) => p.pts.map(() => 1));
   for (let k = 0; k + 1 < rings.length; k++) {
     const A = polys(rings[k]),
@@ -294,6 +308,10 @@ function splitTwisted(rings, polys, place) {
       }
     }
   }
+  return splits;
+}
+function splitTwisted(rings, polys, given) {
+  const splits = given ?? twistSplits(rings, polys);
   if (splits.every((s) => s.every((v) => v == 1))) return polys;
   return (ring) =>
     polys(ring).map((p, pi) => {
@@ -448,4 +466,4 @@ function rasterTiles(mesh) {
   return out;
 }
 
-module.exports = { add, sub, mul, dot, cross, len, norm, TAU, Mesh, hPath, roadRings, loopRings, wallRings, sweep, patch, prism, rasterTiles };
+module.exports = { twistSplits, add, sub, mul, dot, cross, len, norm, TAU, Mesh, hPath, roadRings, loopRings, wallRings, sweep, patch, prism, rasterTiles };

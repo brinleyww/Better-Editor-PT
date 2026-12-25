@@ -1,7 +1,7 @@
 // The block catalogue: every generated part for one surface, grouped the way the editor menu shows them.
 // A part is { name, label, tab, sub, mesh, detector?, startOffset?, fx? }.
 const G = require('./geom');
-const { Mesh, hPath, roadRings, loopRings, wallRings, sweep, patch, prism, add, mul, norm, TAU } = G;
+const { Mesh, hPath, roadRings, loopRings, wallRings, sweep, twistSplits, patch, prism, add, mul, norm, TAU } = G;
 
 const HALF_ROAD = 6.5667; // stock road half width, measured from the shipped road model
 const DECK = 0.21; // stock slab thickness
@@ -548,9 +548,9 @@ function halfpipeProfile(st) {
 
 // ---- part helpers ------------------------------------------------------------------------------------------
 
-function swept(rings, profile) {
+function swept(rings, profile, splits) {
   const m = new Mesh();
-  sweep(m, rings, profile);
+  sweep(m, rings, profile, splits);
   return m;
 }
 const ringStep = (st) => (st.plastic ? 5 : PLANK);
@@ -562,8 +562,9 @@ function roadPart(st, profile, segs, opt = {}) {
     marks = [];
   if (P) for (let s = 0; s <= path.length; s += P.period) marks.push(s, s + P.band);
   if (st.posts && profile.rails) for (let s = 2.5; s < path.length; s += 5) marks.push(s);
-  const rings = roadRings(path, { step: opt.step ?? ringStep(st), arcStep: opt.arcStep ?? (st.plastic ? 5 : 3.75), y: opt.y, roll: opt.roll, marks: [...(P ? marks : []), ...(opt.marks ?? [])] });
-  const m = swept(rings, profile);
+  const rings = roadRings(path, { step: opt.step ?? ringStep(st), arcStep: opt.arcStep ?? (st.plastic ? 5 : 3.75), y: opt.y, roll: opt.roll, even: opt.even, marks: [...(P ? marks : []), ...(opt.marks ?? [])] });
+  if (opt.ringsOnly) return rings;
+  const m = swept(rings, profile, opt.splits);
   // Wooden rails get a post every 5 units, halfway between joints so no post sits on a block edge (it would
   // claim the next tile). Drawn only: the plain collision build has no pattern, so posts never catch the car.
   if (st.posts && profile.rails && P)
@@ -804,22 +805,25 @@ function earClip(pts) {
 
 // ---- catalogue ---------------------------------------------------------------------------------------------
 
-function buildSurface(surface) {
-  const st = styleFor(surface);
-  const parts = [];
-  const putAll = (name, label, tab, sub, mesh, extra = {}) => (surface == 'RoadKit' && ROAD_KIT_SKIP.test(name) ? null : parts.push({ name: surface + name, label, tab, sub, surface, mesh, ...extra }));
-  const put = putAll;
+// A kit's roads: railed, open, and Dirt's own.
+function roadFamilies(surface, st) {
   const railed = { key: 'Road', tab: 'Road', profile: roadProfile(st), width: HALF_ROAD, rail: true },
     open = { key: 'Open', tab: 'Open road', profile: openProfile(st), width: HALF_ROAD, rail: false };
   // Dirt: TM's dirt road with banks instead of rails, the open road, and the narrow dirt road (straights, turns,
   // slopes, hills and junctions only: no banking, diagonals or loops). Grass is platform land: no railed road.
   // skip: part names (after the family key) the family leaves out.
-  const families = {
+  return {
     Dirt: [{ key: 'Road', tab: 'Dirt road', profile: bermProfile(st, BERM), width: HALF_ROAD, berm: BERM, loops: false }, open, { key: 'Narrow', tab: 'Narrow road', profile: bermProfile(st, NARROW), width: NARROW.x1, berm: NARROW, loops: false, skip: /^(Tilt|ToTilt|Diag)/ }],
     Grass: [open],
   }[surface] ?? [railed, open];
+}
 
-  for (const F of families) {
+function buildSurface(surface) {
+  const st = styleFor(surface);
+  const parts = [];
+  const putAll = (name, label, tab, sub, mesh, extra = {}) => (surface == 'RoadKit' && ROAD_KIT_SKIP.test(name) ? null : parts.push({ name: surface + name, label, tab, sub, surface, mesh, ...extra }));
+  const put = putAll;
+  for (const F of roadFamilies(surface, st)) {
     const P = F.profile,
       K = F.key,
       T = F.tab,
@@ -1890,6 +1894,116 @@ function grassDeco(put, T) {
   one('Rock', 'Rock', 'Obstacles', (m) => dome(m, 'Rock', [0, 0, 0], 1.6, 1.3, { n: 9, rows: 3, bump: lumps(0.35) }));
 }
 
+// ---- climbing curves that start or end level -----------------------------------------------------------------------------
+// The climbing curves of buildSurface have the full slope at both ends, to chain with the slope pieces: straight from
+// flat road that is a kink. These begin level, end level, or both. The slope changes gradually, and so does its change:
+// the bend grows from nothing over the first fifth of a hollow or crest and fades over the last, so that slope and bend
+// are both exact at the ends (flat road or a slope piece, which bend not at all, follow).
+const RAMP = 0.2;
+// A slope from 0 at t = 0 to 1 at t = 1, and the height it has gained by t.
+const eased = (t) => {
+  const w = RAMP,
+    k = 1 - w;
+  if (t <= 0) return 0;
+  if (t >= 1) return t - 0.5;
+  if (t > 0.5) return t - 0.5 + eased(1 - t);
+  return t < w ? (t * t * t) / (6 * w * k) : ((t - w / 2) ** 2 / 2 + (w * w) / 24) / k;
+};
+// Level to slope g, h up over L: the change takes as much of the way as the height allows.
+const fromFlat = (h, g, L) => {
+  const long = h / g > L / 2,
+    a = long ? 2 * (L - h / g) : (2 * h) / g,
+    s0 = long ? 0 : L - a;
+  return (s) => g * a * eased((s - s0) / a);
+};
+// Level to level. The crest takes most of the way: there the car gets light, in the hollow only heavy. With this and
+// the rises below, no wheel gets more than 0.1 above the road, flat out or not. Only Medium at radius 30 is slower than
+// the flat turn: about 85 km/h, faster than that the car slides wide.
+const CREST = 0.7;
+const flatToFlat = (h, L) => {
+  const p = (2 * h) / L,
+    a = (1 - CREST) * L,
+    b = CREST * L;
+  return (s) => (s < a ? p * a * eased(s / a) : h - p * b * eased((L - s) / b));
+};
+// How high each radius climbs, in whole layers, level to level (flat) and between level and the slope (part).
+const CLIMBS = [
+  { g: 0.25, n: 'Gentle', flat: { 30: 5, 50: 10, 70: 15, 90: 20 }, part: { 30: 5, 50: 10, 70: 15, 90: 20 } },
+  { g: 0.5, n: 'Medium', flat: { 30: 10, 50: 15, 70: 20, 90: 25 }, part: { 30: 10, 50: 20, 70: 25, 90: 35 } },
+];
+const CLIMB_KINDS = [
+  { k: 'FlatToFlat', say: 'flat to flat', rise: 'flat', y: (h, g, L) => flatToFlat(h, L) },
+  { k: 'FromFlat', say: 'from flat', rise: 'part', y: fromFlat },
+  { k: 'ToFlat', say: 'to flat', rise: 'part', y: (h, g, L) => ((up) => (s) => h - up(L - s))(fromFlat(h, g, L)) },
+];
+// Every shape: { key, label, say, r, dir, L, rise, y, even }. say: its heading in the menu, for small pictures of these
+// all look alike. even: where the road is cut. Drawn, every 2.5 degrees. The collision mesh has its own cuts: each is a
+// small knock from below, a double one where both axles (3.05 apart) meet a cut at once. So they are 2 apart, one and a
+// half to the axles, and in the short hollow of a tight turn, where the height bends most, 1.2, two and a half.
+const solidCuts = (k, r, L) => {
+  const a = (1 - CREST) * L,
+    parts = k == 'FlatToFlat' ? [[a, r > 50 ? 2.03 : 1.22], [L - a, r > 30 ? 2.03 : 1.22]] : [[L, r > 30 ? 2.03 : 1.22]],
+    out = [0];
+  for (const [l, step] of parts) for (let i = 1, n = Math.round(l / step), at = out.at(-1); i <= n; i++) out.push(at + (l * i) / n);
+  return out;
+};
+function climbShapes() {
+  const out = [];
+  for (const { k, say, rise, y } of CLIMB_KINDS)
+    for (const climb of CLIMBS)
+      for (const r of Object.keys(climb[rise]).map(Number))
+        for (const dir of [1, -1]) {
+          const { n, g } = climb,
+            h = climb[rise][r],
+            L = r * 90 * DEG;
+          out.push({
+            key: n + 'Curve' + r + (dir > 0 ? 'R' : 'L') + k,
+            label: n + ' climbing curve ' + (dir > 0 ? 'right' : 'left') + ', radius ' + r + ', ' + say,
+            n, k, say, r, dir, L, rise: h,
+            y: y(h, g, L),
+            even: process.env.BE_PLAIN ? solidCuts(k, r, L) : r * 2.5 * DEG,
+          });
+        }
+  return out;
+}
+// Where a spot of such a road is: along it, across it (to the right) and over its floor. build.js stores a part's corners
+// in this order, one list for all its materials, so that the triangle lists of shapes with the same cuts are alike too.
+const ringOrder = ({ r, dir, y }) => ([x, h, z]) => {
+  const s = Math.atan2(10 - z, r - dir * x) * r;
+  return [s, ...[dir * (r - Math.hypot(r - dir * x, 10 - z)), h - y(s)].map((v) => Math.round(v * 100 + 0.137))];
+};
+// Corners [{ o: ringOrder }] in that order: those of one cut are no further apart along the road than rounding.
+function inRings(list) {
+  list.sort((a, b) => a.o[0] - b.o[0]);
+  let ring = 0;
+  list.forEach((e, i) => (e.ring = i && e.o[0] - list[i - 1].o[0] > 0.01 ? ++ring : ring));
+  return list.sort((a, b) => a.ring - b.ring || a.o[1] - b.o[1] || a.o[2] - b.o[2]);
+}
+function buildClimbs(surfaces = ['Plastic', 'Wood', 'Dirt', 'Grass', 'RoadKit']) {
+  const parts = [];
+  for (const surface of surfaces) {
+    const st = styleFor(surface);
+    for (const F0 of roadFamilies(surface, st)) {
+      // The collision build has no use for a kit's colours: every railed and every open road is plastic's, one mesh.
+      const F = process.env.BE_PLAIN && !F0.berm ? roadFamilies('Plastic', styleFor('Plastic')).find((f) => f.key == F0.key) : F0;
+      // Across the road, the drawn mesh is cut nowhere more than flat road is (its cuts along it are close enough); the
+      // collision mesh as often as the most twisted of the shapes that turn and climb alike needs.
+      const shapes = climbShapes(),
+        opt = (c) => ({ even: c.even, y: c.y }),
+        segs = (c) => [{ r: c.r, ang: 90 * DEG, dir: c.dir }],
+        most = new Map();
+      for (const c of shapes) {
+        const now = twistSplits(roadPart(st, F.profile, segs(c), { ...opt(c), ringsOnly: true }), F.profile),
+          had = most.get(c.r);
+        most.set(c.r, now.map((p, i) => p.map((v, j) => (process.env.BE_PLAIN ? Math.max(v, had?.[i][j] ?? 1) : 1))));
+      }
+      for (const c of shapes)
+        parts.push({ name: surface + F.key + c.key, label: c.label, tab: F.tab, sub: 'Climbing curves, ' + c.say, surface, mesh: roadPart(st, F.profile, segs(c), { ...opt(c), splits: most.get(c.r) }), order: ringOrder(c) });
+    }
+  }
+  return parts;
+}
+
 function cyl(m, top, side, r, y0, y1, n) {
   const p = (a, y) => [Math.cos(a) * r, y, Math.sin(a) * r];
   for (let i = 0; i < n; i++) {
@@ -1901,4 +2015,4 @@ function cyl(m, top, side, r, y0, y1, n) {
   }
 }
 
-module.exports = { buildChicaneGrass, styleFor, hoopRing, hoopGate, putJoinCheckpoint, putFinishBoxes, PATTERNS, roadProfile, openProfile, platProfile, buildSurface, HALF_ROAD, DECK, DECAL, RAIL_TOP, TILT, DEG, smooth, hermite, every, deckPoly, railPoly, sidePoly, grassStrips, grassPatch, DIRT_VERGE, swept, roadPart, gateArch, paintBand, cyl, arcStepFor, FX, VEHICLES, vehicleArch, chevrons, loopSet, stockGate };
+module.exports = { buildClimbs, climbShapes, inRings, buildChicaneGrass, styleFor, hoopRing, hoopGate, putJoinCheckpoint, putFinishBoxes, PATTERNS, roadProfile, openProfile, platProfile, buildSurface, HALF_ROAD, DECK, DECAL, RAIL_TOP, TILT, DEG, smooth, hermite, every, deckPoly, railPoly, sidePoly, grassStrips, grassPatch, DIRT_VERGE, swept, roadPart, gateArch, paintBand, cyl, arcStepFor, FX, VEHICLES, vehicleArch, chevrons, loopSet, stockGate };

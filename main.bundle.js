@@ -27105,6 +27105,7 @@
           clear() {
             ((this.__beEdits = (this.__beEdits ?? 0) + 1),
               delete this.__beSpawns,
+              self.TM.zfight?.clear(this),
               ((0, v.gn)(this, l, "f").length = 0),
               (0, v.gn)(this, c, "f").clear(),
               (0, v.gn)(this, h, "f").clear());
@@ -27168,12 +27169,13 @@
           setPart(e, t, n, i, r, a, o, d, f) {
             this.__beEdits = (this.__beEdits ?? 0) + 1;
             const p = (0, v.gn)(this, s, "f").getPart(i);
-            if (o != x.A.Default && !p.colors.has(o)) throw new Error("Track part color does not exist");
+            if (o != x.A.Default && !self.TM.cpHas(p.colors, o)) throw new Error("Track part color does not exist");
             const g = T.hT(r, a),
               m = new b.Pq0(e * C.partSize, t * C.partSize, n * C.partSize),
               A = new b.kn4().compose(m, g, new b.Pq0(1, 1, 1)),
               y = new _(e, t, n, r, a, o, p, A, d, f);
             (0, v.gn)(this, l, "f").push(y);
+            self.TM.zfight?.put(this, y, (0, v.gn)(this, c, "f"));
             const beKeys = new Set();
             p.configuration.tiles.rotated(r, a).forEach((i, r, a) => {
               if (t + r < 0) throw new Error("Track part below ground");
@@ -27181,7 +27183,7 @@
             });
             for (const s of beKeys) {
               const e = (0, v.gn)(this, c, "f").get(s);
-              null == e ? (0, v.gn)(this, c, "f").set(s, [y]) : e.push(y);
+              null == e ? (0, v.gn)(this, c, "f").set(s, [y]) : (self.TM.zfight?.meet(y, e), e.push(y));
             }
             const w = (0, v.gn)(this, h, "f").get(i);
             null == w ? (0, v.gn)(this, h, "f").set(i, [y]) : w.push(y);
@@ -27275,6 +27277,7 @@
               case S.A.Desert:
                 t = x.A.Desert;
             }
+            for (const n of (0, v.gn)(this, u, "f").values()) self.TM.cpTouched(n, t);
             for (let n = 0; n < (0, v.gn)(this, p, "f").length; ++n) {
               const { trackPartId: i, color: a, mesh: s } = (0, v.gn)(this, p, "f")[n],
                 o = (0, v.gn)(this, u, "f").get(i);
@@ -27314,6 +27317,7 @@
                     (0, v.gn)(this, i, "m", A).call(this, r, e, t, h, c, l);
               }
             ((0, v.gn)(this, i, "m", m).call(this), (0, v.gn)(this, u, "f").clear());
+            self.TM.zfight?.refresh(this);
           }
           getCheckpoints() {
             let e = [];
@@ -27460,6 +27464,7 @@
             this.__beEdits = (this.__beEdits ?? 0) + 1;
             const t = (0, v.gn)(this, l, "f")[e];
             (0, v.gn)(this, l, "f").splice(e, 1);
+            self.TM.zfight?.drop(t);
             const beKeys = new Set();
             t.trackPartData.configuration.tiles.rotated(t.rotation, t.rotationAxis).forEach((e, n, i) => {
               for (const r of self.TM.tileKeys(t.x + e, t.y + n, t.z + i)) beKeys.add(r);
@@ -27502,14 +27507,13 @@
               : (0, v.GG)(this, d, { min: new b.I9Y(), max: new b.I9Y() }, "f");
           }),
           (A = function (e, t, n, i, a, s) {
-            const o = [],
-              cpS = self.TM.cpSlot(t, n);
+            const o = [];
             for (const i of (0, v.gn)(this, l, "f")) {
               let r = i.color;
-              (r == x.A.Default && (r = n), i.trackPartData == e && r == t && o.push(i));
+              (r == x.A.Default && (r = n), i.trackPartData == e && self.TM.cpSlot(r, n) == t && o.push(i));
             }
             if (o.length > 0) {
-              const n = e.colors.get(cpS);
+              const n = e.colors.get(t);
               if (null == n) throw new Error("Mesh is not loaded");
               // tm_cull.js: the parts in chunks the camera can skip; Low performance mode drops their flat shadows.
               const all = o;
@@ -27522,6 +27526,7 @@
                   (l.receiveShadow = !0));
                 for (let e = 0; e < o.length; ++e) l.setMatrixAt(e, o[e].matrix);
                 self.NightLights?.mesh(l);
+                self.TM.zfight?.mesh(l, o);
                 // Penalty grass tufts (TM.tufts): their own meshes, children of this one.
                 if (n.userData.tufts)
                   self.TM.tufts.beside({ InstancedMesh: b.ZLX, Matrix4: b.kn4 }, (0, v.gn)(this, r, "f").scene, l, n.userData.tufts.geometry, n.userData.tufts.material);
@@ -59845,6 +59850,7 @@
           var r;
           const a = new M.G_z({ vertexColors: !0 });
           self.NightLights?.patch(a);
+          self.TM.zfight?.patch(a);
           e.addMaterial(a);
           const tuftMaterial = self.TM.tufts ? self.TM.tufts.material(new M.G_z({ vertexColors: !0 })) : null;
           null != tuftMaterial && e.addMaterial(tuftMaterial);

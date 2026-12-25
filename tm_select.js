@@ -38,8 +38,8 @@
   });
   const same = (a, b) =>
     idOf(a) == b.id && a.x == b.x && a.y == b.y && a.z == b.z && a.rotation == b.rotation && a.rotationAxis == b.rotationAxis && a.color == b.color;
-  // The mesh a part is drawn with: Default colour is the environment's own.
-  const geometryOf = (p) => p.trackPartData.colors.get(0 == p.color ? api().envColor() : p.color)?.geometry ?? null;
+  // The mesh a part is drawn with: Default colour is the environment's own, a checkpoint colour's depends on its ground.
+  const geometryOf = (p) => p.trackPartData.colors.get(0 == p.color ? api().envColor() : self.TM.cpSlot(p.color, api().envColor()))?.geometry ?? null;
 
   // ---- Picking ---------------------------------------------------------------------------------------------------
 
@@ -202,7 +202,7 @@
         .map((p) => ({ ...desc(p), ref: p })),
       start = all.find((q) => q.ref === sel);
     if (!start) return;
-    const group = self.TM.joinGroup(all, start, !0).filter((q) => q.color != c && (0 == c || q.ref.trackPartData.colors.has(c))),
+    const group = self.TM.joinGroup(all, start, !0).filter((q) => q.color != c && (0 == c || self.TM.cpHas(q.ref.trackPartData.colors, c))),
       sc = E().scene(),
       at = desc(sel),
       removed = [],
@@ -290,7 +290,7 @@
       // Every column up to one above the top of the highest, so the checkpoint stays square.
       for (let h = t.h + 1; h <= top + 1; h++) {
         const k = h - t.h,
-          n = { id, x: t.x + J.u[0] * k, y: t.y + J.u[1] * k, z: t.z + J.u[2] * k, rotation: t.rotation, rotationAxis: t.rotationAxis, color: E().types().getPart(id).colors.has(t.color) ? t.color : 0, checkpointOrder: sel.checkpointOrder, startOrder: null };
+          n = { id, x: t.x + J.u[0] * k, y: t.y + J.u[1] * k, z: t.z + J.u[2] * k, rotation: t.rotation, rotationAxis: t.rotationAxis, color: self.TM.cpHas(E().types().getPart(id).colors, t.color) ? t.color : 0, checkpointOrder: sel.checkpointOrder, startOrder: null };
         sc.setPart(n.x, n.y, n.z, n.id, n.rotation, n.rotationAxis, n.color, n.checkpointOrder, n.startOrder);
         added.push(n);
       }
@@ -405,9 +405,14 @@
 .be-sel .be-sel-join[hidden] { display: none; }
 .be-sel .button.selected { background-color: #2f7a45; }
 .be-sel .be-sel-colors { display: flex; gap: 4px; }
-.be-sel .be-sel-colors > .button { padding: 2px 4px; }
-.be-sel .be-sel-colors > .button > img { width: 34px; height: 34px; }
-.be-sel .be-sel-colors > .button.selected { background-color: var(--button-hover-color); outline: 2px solid #46c8ff; }
+.be-sel .be-sel-colors .button { padding: 2px 4px; }
+.be-sel .be-sel-colors .button > img { width: 34px; height: 34px; }
+.be-sel .be-sel-colors.be-cp { flex-direction: column; align-items: flex-start; }
+.be-sel .be-cp-row { display: flex; align-items: center; }
+.be-sel .be-cp-row > span { width: 104px; font-size: 18px; }
+.be-sel .be-cp-row > div { display: flex; gap: 4px; }
+.be-sel .be-cp-row .button.selected { box-shadow: inset 0 0 0 2px #46c8ff; }
+.be-sel .be-sel-colors .button.selected { background-color: var(--button-hover-color); outline: 2px solid #46c8ff; }
 .be-sel > .be-sel-msg { font-size: 16px; color: #ffd84a; }
 .be-sel > .be-sel-msg:empty { display: none; }
 .editor-ui > .side > .side-panel > .category-panel > button.be-select-tool > img { padding: 6px; box-sizing: border-box; }
@@ -490,20 +495,28 @@
     if (ui.colorsOf === key) return;
     ui.colorsOf = key;
     ui.colors.innerHTML = '';
-    // Checkpoints also have the checkpoint colours (tm_runtime.js cpSlots), shown as a gate in that colour; their
-    // Winter and Desert versions are the track's business, not a choice.
-    // Plain mode leaves the checkpoint colours out (a block that has one keeps it).
-    const colours = [...sel.trackPartData.colors.keys()].filter((c) => !self.TM.cpHidden?.(c) && !(plain && c != sel.color && self.TM.isCpColor?.(c)));
+    const slots = sel.trackPartData.colors,
+      colours = [...slots.keys()],
+      cp = self.TM.cpHas(slots, self.TM.CP_COLORS[0].id);
+    ui.colors.classList.toggle('be-cp', cp);
+    // Checkpoints have a row for the ground and one for the banner (tm_menu.js).
+    if (cp) {
+      const thumb = (c) => {
+        const k = id + '|' + c;
+        return thumbs.has(k)
+          ? Promise.resolve(thumbs.get(k))
+          : api()
+              .thumb(id, c, true)
+              .then((u) => (thumbs.set(k, u), u));
+      };
+      return self.TM.ui.cpRows(ui.colors, slots, { cls: 'button', thumb, pick: (c) => (api()?.click(), recolour(c)) }).paint(sel.color);
+    }
     if (colours.length <= 1) return;
     for (const c of [0, ...colours]) {
-      const b = button(ui.colors, '<img>', 0 == c ? 'Default colour' : (self.TM.cpName?.(c) ?? 'Colour'), () => recolour(c));
+      const b = button(ui.colors, '<img>', 0 == c ? 'Default colour' : 'Colour', () => recolour(c));
       c == sel.color && b.classList.add('selected');
       const im = b.firstChild,
         k = id + '|' + c;
-      if (self.TM.isCpColor?.(c)) {
-        im.src = self.TM.cpIcon(c);
-        continue;
-      }
       thumbs.has(k)
         ? (im.src = thumbs.get(k))
         : api()

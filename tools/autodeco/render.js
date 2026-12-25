@@ -87,7 +87,7 @@ function beTris(p, out) {
   const { D, buf, byId } = beData();
   const q = byId.get(p.id);
   if (!q) return;
-  const M = D.rotations[p.axis || 0][p.rot || 0];
+  const M = p.rot % 1 ? globalThis.TM.rotM(p.axis || 0, p.rot) : D.rotations[p.axis || 0][p.rot || 0]; // needs tm_runtime.js loaded for 45 degree turns
   const slot = (D.palettes[q.f] ?? []).find((s) => s.id == (p.color || 1))?.colors ?? {};
   for (const [mi, po, pn, io, inn] of q.m) {
     const P = new Float32Array(buf, po, pn),

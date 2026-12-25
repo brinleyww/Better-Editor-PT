@@ -239,7 +239,20 @@
 .part-panel.tm .tm-group.off, .part-panel.tm .tm-grid button.off, .part-panel.tm .tm-heading.off { display: none; }
 html.be-plain .editor-ui > .side > .side-panel > .category-panel > button.tm-ext, html.be-plain .editor-ui > .side > .side-panel .part-panel.tm .tm-tabs button.tm-ext,
 html.be-plain .editor-side-toolbar-ui button.be-step, html.be-plain .be-as-tab, html.be-plain .be-as-tray, html.be-plain .be-as, html.be-plain .be-as-banner, html.be-plain .be-ad,
-html.be-plain .editor-ui > .side > .side-panel > .color-panel button.be-cpc { display: none !important; }
+html.be-plain .be-cp-row.banner:not(.set), html.be-plain .be-cp-row.banner button:not(.keep) { display: none !important; }
+.be-cp-row > span { color: var(--text-color); white-space: nowrap; }
+.be-cp-row button:disabled { opacity: 0.35; }
+.be-cp-row button { position: relative; }
+.be-cp-row button > small { position: absolute; left: 0; right: 0; bottom: 1px; font-size: 10px; line-height: 11px; text-align: center; color: var(--text-color); pointer-events: none; }
+.editor-ui > .side > .side-panel { position: relative; }
+.editor-ui > .side > .side-panel > .color-panel.be-cp { position: absolute; right: 100%; bottom: 42px; width: 299px; height: auto; max-height: calc(100% - 100px); padding: 4px 6px 6px; background-color: var(--surface-color); overflow-y: auto; }
+.color-panel.be-cp > .be-cp-row > span { display: block; margin: 2px 2px 3px; font-size: 16px; line-height: 20px; }
+.color-panel.be-cp > .be-cp-row > div { display: grid; grid-template-columns: repeat(5, 55px); gap: 3px; }
+.editor-ui > .side > .side-panel > .color-panel.be-cp button { width: 55px; height: 55px; margin: 0; padding: 1px; }
+.editor-ui > .side > .side-panel > .color-panel.be-cp button > img { width: 100%; height: 100%; margin: 0; }
+/* Nine in one row: a taller box would cover the middle of the view, where blocks are placed. */
+.color-panel.be-cp > .be-cp-row.block > div { grid-template-columns: repeat(9, 30px); gap: 2px; }
+.editor-ui > .side > .side-panel > .color-panel.be-cp > .be-cp-row.block button { width: 30px; height: 30px; }
 .be-plain-note { position: absolute; left: calc(8px + var(--safe-area-left, 0px)); top: 158px; z-index: 3; max-width: min(560px, calc(100% - 480px)); padding: 5px 14px; font-size: 17px; line-height: 21px;
   color: var(--text-color); background-color: var(--surface-color); box-shadow: inset 0 -3px 0 #c98a1b; pointer-events: none; }
 .part-panel.tm .tm-head { position: relative; }
@@ -585,7 +598,7 @@ html.be-plain .editor-ui > .side > .side-panel > .color-panel button.be-cpc { di
           console.warn('plain mode:', e);
         }
       }
-      // A checkpoint colour in hand goes back to Default; picking the block again repaints its colour buttons.
+      // A checkpoint colour in hand goes back to its ground's; picking the block again repaints its colour buttons.
       try {
         self.__beCupEditor?.plainColour() && selectedId != null && choose(selectedId);
       } catch (e) {
@@ -618,7 +631,88 @@ html.be-plain .editor-ui > .side > .side-panel > .color-panel button.be-cpc { di
     return SURFACE_NAMES[p.f] + ': ' + p.l + ' (' + Math.max(1, Math.round(size(0) / 4)) + 'x' + Math.max(1, Math.round(size(2) / 4)) + ', ' + size(1) + ' high)' + (p.lt ? ', limited' : '');
   };
 
+  // A checkpoint's colour choices, for its panel in the block menu and for the Select tool: one row for the ground, one
+  // for the banner, and a third for blocks that also come in the Block colours. Each click changes its own row only
+  // (tm_runtime.js cpPair). There is no id for a Block colour under a coloured banner, so with the one the other can't be
+  // clicked. host: an empty element, filled the first time paint(colour) is called; slots: the part's colour slots;
+  // o.pick(colour): a click; o.thumb(slot): a promise of the part's picture in that colour slot; o.cls: the buttons'
+  // class. Every button shows the block as a click on it would leave it, so a new ground redraws the banners and back.
+  const GROUNDS = ['Default', 'Summer', 'Winter', 'Desert'];
+  const BLOCK_NAMES = ['Black', 'Red', 'Brown', 'Yellow', 'Green', 'Teal', 'Blue', 'Purple', 'Dark brown']; // ids 32 to 40
+  const cpShown = new Map(); // a filled panel -> draws its pictures again (the map's environment changed)
+  function cpRows(host, slots, o) {
+    const TM = self.TM;
+    let now = 0,
+      list = null; // [{ kind, c, b, r, im, title }]
+    const pics = new Map(); // colour slot -> promise of its picture
+    const env = () => self.__beCupEditor?.select?.envColor?.() ?? 1;
+    function picture(im, color) {
+      const e = env(),
+        slot = TM.cpSlot(color || e, e);
+      if (im.beSlot === slot) return;
+      im.beSlot = slot;
+      if (!im.hasAttribute('src')) im.className = 'loading';
+      if (!pics.has(slot)) pics.set(slot, o.thumb(slot));
+      pics
+        .get(slot)
+        .then((u) => im.beSlot === slot && ((im.src = u), (im.className = '')))
+        .catch(() => (pics.delete(slot), im.beSlot === slot && (im.beSlot = null)));
+    }
+    host.classList.add('be-cp');
+    function fill() {
+      list = [];
+      const row = (kind, name, ids, title, to) => {
+        const r = host.appendChild(document.createElement('div')),
+          box = document.createElement('div');
+        r.className = 'be-cp-row ' + kind;
+        r.appendChild(document.createElement('span')).textContent = name;
+        r.appendChild(box);
+        for (const c of ids) {
+          const b = box.appendChild(document.createElement('button')),
+            im = b.appendChild(document.createElement('img'));
+          b.className = o.cls ?? '';
+          b.setAttribute('aria-label', name + ': ' + title(c));
+          b.addEventListener('mousedown', (e) => e.stopPropagation());
+          b.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const v = to(c);
+            paint(v);
+            o.pick(v);
+          });
+          if ('ground' == kind && !c) b.appendChild(document.createElement('small')).textContent = 'Default';
+          list.push({ kind, c, b, r, im, title: title(c) });
+        }
+      };
+      const have = [...slots.keys()];
+      row('ground', 'Ground', [0, 1, 2, 3].filter((c) => !c || slots.has(c)), (c) => GROUNDS[c], (c) => TM.cpPair(c, TM.cpBanner(now)));
+      row('banner', 'Banner', [0, ...TM.CP_COLORS.map((c) => c.id)], (c) => (c ? TM.cpName(c) : 'Yellow'), (c) => TM.cpPair(TM.cpGround(now), c));
+      const blocks = have.filter((c) => c >= 32 && c < 32 + BLOCK_NAMES.length);
+      if (blocks.length) row('block', 'Block color', blocks, (c) => BLOCK_NAMES[c - 32], (c) => c);
+    }
+    function paint(color) {
+      if (!list) fill();
+      for (const h of cpShown.keys()) h.isConnected || cpShown.delete(h);
+      cpShown.set(host, () => paint(now));
+      now = color;
+      const banner = TM.cpBanner(now),
+        ground = TM.cpGround(now);
+      for (const { kind, c, b, r, im, title } of list) {
+        const on = 'banner' == kind ? c == banner : c == ground,
+          off = 'banner' == kind ? !!c && ground > 3 : 'block' == kind && !!banner;
+        // A Block colour has no coloured banners: those stay on the map's own ground.
+        picture(im, 'banner' == kind ? TM.cpPair(c && ground > 3 ? 0 : ground, c) : 'ground' == kind ? TM.cpPair(c, banner) : c);
+        b.classList.toggle('selected', on);
+        b.disabled = off;
+        b.title = off ? ('banner' == kind ? 'Not with a block color' : 'Only with a yellow banner') : title;
+        // Plain mode shows no banner colours, but for the one that a block already has, and yellow to take it off.
+        if ('banner' == kind) (b.classList.toggle('keep', on || !c), r.classList.toggle('set', !!banner));
+      }
+    }
+    return { paint };
+  }
+
   self.TM.ui = {
+    cpRows,
     // Whether a Test hides the menu: its thumbnails need no watching then.
     pause(v) {
       seen.pause(v);
@@ -741,6 +835,7 @@ html.be-plain .editor-ui > .side > .side-panel > .color-panel button.be-cpc { di
     },
     // Environment changed: stock code cleared the images, draw whatever is on screen again.
     refresh() {
+      for (const [h, again] of cpShown) h.classList.contains('hidden') || again(); // not offsetParent: the track settings hide the whole menu
       for (const st of panels.values())
         for (const e of st.entries) {
           seen.unobserve(e.button);

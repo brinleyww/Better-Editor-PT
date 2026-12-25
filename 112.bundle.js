@@ -1167,7 +1167,7 @@
         _t = null,
         Ut = null,
         Ht = null;
-      async function Rt(t) {
+      async function Rt(t, beFront) {
         for (; null != Ht;) await Ht;
         const e = (function (t) {
           return new Promise((e) => {
@@ -1192,10 +1192,12 @@
               ((_t.zoom = (1 / n.radius) * 0.9),
                 _t.position.copy(n.center),
                 _t.position.addScalar(1e3),
+                beFront && self.TM.cpView(_t, t.geometry, n.center),
                 _t.updateProjectionMatrix(),
                 Bt.clear(),
                 Ut.add(t),
                 Bt.render(Ut, _t),
+                beFront && (_t.position.set(1e3, 1e3, 1e3), _t.lookAt(0, 0, 0)),
                 Ut.remove(t),
                 Ut.getObjectByName("be-finish-frame")?.removeFromParent(),
                 e(Bt.domElement.toDataURL()));
@@ -1950,7 +1952,7 @@
               ((h = document.createElement("div")),
                 (h.className = "color-panel hidden"),
                 (0, i.gn)(this, pe, "f").prepend(h));
-              const t = [at.A.Default].concat(Array.from(n.colors.keys()).filter((k) => !self.TM.cpHidden(k)));
+              const t = self.TM.cpHas(n.colors, 48) ? [] : [at.A.Default].concat(Array.from(n.colors.keys()));
               for (const e of t) {
                 const t = document.createElement("button");
                 (t.addEventListener("click", () => {
@@ -1974,6 +1976,16 @@
               image: a,
               colorPanel: h,
               colorButtons: r,
+              cpRows: self.TM.cpHas(n.colors, 48)
+                ? self.TM.ui.cpRows(h, n.colors, {
+                    pick: (e) => {
+                      ((0, i.gn)(this, Ft, "f").playUIClick(),
+                        (0, i.GG)(this, yn, e, "f"),
+                        (0, i.gn)(this, Kt, "m", Jn).call(this));
+                    },
+                    thumb: (e) => Rt((0, i.gn)(this, Jt, "f").getPart(n.configuration.id).colors.get(e), !0),
+                  })
+                : null,
               tiles: n.configuration.tiles,
               isCheckpoint:
                 null != n.configuration.detector && n.configuration.detector.type == dt.A.Checkpoint,
@@ -1985,6 +1997,8 @@
         }),
         (Zn = function () {
           if (null == (0, i.gn)(this, xn, "f")) return at.A.Default;
+          const cp = (0, i.gn)(this, Gn, "f")[(0, i.gn)(this, xn, "f")];
+          if (cp.cpRows) return self.TM.cpHas(cp.trackPartData.colors, (0, i.gn)(this, yn, "f")) ? (0, i.gn)(this, yn, "f") : at.A.Default;
           return (0, i.gn)(this, Gn, "f")[(0, i.gn)(this, xn, "f")].colorButtons.some(
             ([t]) => t == (0, i.gn)(this, yn, "f"),
           )
@@ -2099,7 +2113,8 @@
               (t.translate(0, W.A.partSize / 2, 0), (e = new w.eaF(t, (0, i.gn)(this, je, "f"))));
             } else if (((e = t.trackPartData.colors.get(at.A.Summer)?.clone()), null == e))
               throw new Error("Track part mesh has not loaded yet");
-            if (t.trackPartData?.configuration.tm) {
+            const beLook = t.trackPartData?.configuration.tm || t.cpRows; // the stock checkpoints too: their ground and banner
+            if (beLook) {
               // Show the colour that will actually be placed: the picked colour, or this environment's default.
               let n = (0, i.gn)(this, Kt, "m", Zn).call(this);
               if (n == at.A.Default)
@@ -2117,7 +2132,7 @@
                 s = t.trackPartData.colors.get(self.TM.cpSlot(n, env == Dt.A.Winter ? at.A.Winter : env == Dt.A.Desert ? at.A.Desert : at.A.Summer));
               null != s && (e = s.clone());
             }
-            ((e.material = t.trackPartData?.configuration.tm ? self.TM.ui.ghostMaterial(w, (0, i.gn)(this, je, "f")) : (0, i.gn)(this, je, "f")),
+            ((e.material = beLook ? self.TM.ui.ghostMaterial(w, (0, i.gn)(this, je, "f")) : (0, i.gn)(this, je, "f")),
               (0, i.gn)(this, Xe, "f").add(e),
               (0, i.gn)(this, Je, "f").push(e));
             const beF = (this.__beFineGhost = !!self.__beGridFine && self.TM.fineOk(t.id)),
@@ -2196,6 +2211,7 @@
             self.TM.ui.onSelect(e.button.__tm?.part);
             e.isCheckpoint ? (0, i.gn)(this, ve, "f").show() : (0, i.gn)(this, ve, "f").hide();
             const n = (0, i.gn)(this, Kt, "m", Zn).call(this);
+            e.cpRows?.paint(n);
             if (null != e.id)
               for (const [t, s, o] of e.colorButtons)
                 if (
@@ -2203,7 +2219,6 @@
                   !o.hasAttribute("src"))
                 )
                   if (t == at.A.Default) ((o.src = "images/empty.svg"), (o.className = ""));
-                  else if (self.TM.isCpColor(t)) ((o.src = self.TM.cpIcon(t)), (o.className = ""), (s.title = self.TM.cpName(t)), s.classList.add("be-cpc"));
                   else {
                     const n = (0, i.gn)(this, Jt, "f").getPart(e.id).colors.get(t);
                     if (null == n) throw new Error("Mesh is not loaded");
@@ -3793,8 +3808,8 @@
                     !0)
                   );
                 },
-                thumb: (id, c) =>
-                  c == at.A.Default ? Promise.resolve("images/empty.svg") : Rt((0, i.gn)(this, Jt, "f").getPart(id).colors.get(c)),
+                thumb: (id, c, front) =>
+                  c == at.A.Default ? Promise.resolve("images/empty.svg") : Rt((0, i.gn)(this, Jt, "f").getPart(id).colors.get(c), front),
                 envColor: () => {
                   const e = (0, i.gn)(this, jt, "f").environment;
                   return e == Dt.A.Winter ? at.A.Winter : e == Dt.A.Desert ? at.A.Desert : at.A.Summer;
@@ -3868,9 +3883,9 @@
                     o.update());
                 },
               },
-              // Plain mode (tm_menu.js): the turn in hand, and a checkpoint colour in hand goes back to Default.
+              // Plain mode (tm_menu.js): the turn in hand, and a checkpoint colour in hand goes back to its ground.
               turn: () => (0, i.gn)(this, ln, "f"),
-              plainColour: () => self.TM.isCpColor((0, i.gn)(this, yn, "f")) && ((0, i.GG)(this, yn, at.A.Default, "f"), !0),
+              plainColour: () => self.TM.isCpColor((0, i.gn)(this, yn, "f")) && ((0, i.GG)(this, yn, self.TM.cpGround((0, i.gn)(this, yn, "f")), "f"), !0),
               choose: (id) => {
                 const g = (0, i.gn)(this, Gn, "f"),
                   n = g.findIndex((e) => e.id === id);

@@ -16100,7 +16100,7 @@ importScripts("tm_parts.js", "tm_runtime.js");
         }
         setPart(t, e, i, r, s, n, a, o, l) {
           const h = ji(this, _o, "f").getPart(r);
-          if (a != Ja.Default && !h.colors.has(a)) throw new Error("Track part color does not exist");
+          if (a != Ja.Default && !self.TM.cpHas(h.colors, a)) throw new Error("Track part color does not exist");
           const c = io(s, n),
             A = new R(t * No.partSize, e * No.partSize, i * No.partSize),
             d = new Et().compose(A, c, new R(1, 1, 1)),

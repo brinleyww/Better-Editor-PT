@@ -10,6 +10,15 @@
 // wall rides, pipes, banked turns) get nothing, and the editor leaves the ground under them alone.
 //
 // node tools/autodeco/twins.js  ->  tools/autodeco/twins.json  (read by tools/autodeco/data.js)
+//
+// node tools/autodeco/twins.js fits  adds our own blocks to that file and leaves the twins as they are:
+// - f: what goes under a road part when our blocks may be used in the ground: the RoadKitUnder blocks
+//   (tools/blocks/fits.js) or plain blocks, for parts without a twin and for parts whose twin leaves gaps;
+// - tops: for each block that lies under road, how high its top is over every tile, for the ground beside it;
+// - feet: of those whose underside goes up in steps, in which layer it begins in each cell of 4 by 4 tiles.
+// That takes half an hour. After adding road parts to the end of tools/blocks/ids.json,
+// node tools/autodeco/twins.js fits <first new id>  looks only at those (minutes) and keeps the rest;
+// node tools/autodeco/twins.js tops  makes only the last two again (seconds).
 const fs = require('fs');
 const path = require('path');
 const { loadStockParts } = require('../blocks/stock/parts.js');
@@ -123,6 +132,182 @@ function folds(tris) {
   // Two undersides more than 2 units apart over one spot.
   for (const s of up.values()) if (Math.max(...s) - Math.min(...s) > 2) return true;
   return false;
+}
+
+// ---- our own blocks under road ----
+// Road that is no ground's business: walls and loops, what brings its own pillar or bridge, gates in the air, pipes.
+const LEAVE = /Loop|WallRide|Wall|Bowl(Inner|Outer)$|Magnet(Quarter|Ceiling|To)|Pillar|PlaneBridge|HoopAir|CheckpointAir|JoinAir|FinishBox|JoinUp|JoinRoadUp|Box(Start|Checkpoint|Finish)|GateCar|^Stadium(Gate)|StadiumGrassStock|StadiumGrassBlock|PlatFill|PlatPillar|Corkscrew|Tube/;
+const NO_GROUND_TABS = /^(Deco|Structures|Stage and screens|Track walls|Blocks|Ice blocks|Snow blocks|Pipes|Pools|Wall track|Ice wall track|Snow wall track)$/;
+// Heights over a 1-unit grid, off the seams between faces: the highest surface there, or the lowest.
+function heights(tris, highest, off = 0.37) {
+  const f = new Map();
+  for (const [a, b, c] of tris) {
+    const d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+    if (Math.abs(d) < 1e-9) continue;
+    const xs = [a[0], b[0], c[0]],
+      zs = [a[2], b[2], c[2]];
+    for (let i = Math.ceil(Math.min(...xs) - off); i + off <= Math.max(...xs); i++)
+      for (let j = Math.ceil(Math.min(...zs) - off); j + off <= Math.max(...zs); j++) {
+        const x = i + off,
+          z = j + off,
+          u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / d,
+          w = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d;
+        if (u < -1e-6 || w < -1e-6 || u + w > 1 + 1e-6) continue;
+        const y = a[1] + u * (b[1] - a[1]) + w * (c[1] - a[1]),
+          k = i + ',' + j,
+          q = f.get(k);
+        if (q === undefined || (highest ? y > q : y < q)) f.set(k, y);
+      }
+  }
+  return f;
+}
+const turned = (tris, r) => tris.map((t) => t.map(([x, y, z]) => {
+  const [a, b] = rotVec(x, z, r);
+  return [a, y, b];
+}));
+const boxOf = (tris) => [0, 2].map((k) => {
+  let lo = Infinity,
+    hi = -Infinity;
+  for (const t of tris) for (const p of t) (lo = Math.min(lo, p[k])), (hi = Math.max(hi, p[k]));
+  return [lo, hi];
+});
+async function fitsMain(first = 0) {
+  const file = path.join(__dirname, 'twins.json'),
+    twins = JSON.parse(fs.readFileSync(file, 'utf8')),
+    stock = await loadStockParts(),
+    byName = new Map(stock.map((p) => [p.name, p])),
+    stockTris = (p) => p.tris.map((t) => t.slice(1)),
+    CAT = require('./stock_cats.json'),
+    bin = fs.readFileSync(path.join(ROOT, 'models', 'tm_blocks.bin')),
+    buf = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength),
+    meshTris = (m) => {
+      const P = new Float32Array(buf, m[1], m[2]),
+        I = new Uint16Array(buf, m[3], m[4]),
+        out = [];
+      for (let i = 0; i < I.length; i += 3) out.push([0, 1, 2].map((k) => [P[I[i + k] * 3], P[I[i + k] * 3 + 1], P[I[i + k] * 3 + 2]]));
+      return out;
+    };
+  for (const [id, v] of Object.entries(twins)) {
+    if (+id < first) continue;
+    if (id == 'tops' || id == 'feet' || !v.t.length) delete twins[id];
+    else delete v.f;
+  }
+  const unders = D.parts.filter((p) => p.n.startsWith('RoadKitUnder')),
+    cands = [];
+  const cand = (key, block, turn, tris) => cands.push({ key, f: [[block, 0, 0, 0, turn]], top: heights(tris, true), box: boxOf(tris) });
+  for (const p of unders) {
+    if (!p.h && /one layer down/.test(p.s)) continue; // for placing by hand; its Floor version is the same without the layer under it
+    const tris = meshTris(p.m[0]);
+    cand(p.n.slice(12), p.i, 0, tris);
+    if (p.n.endsWith('TiltCurve1In')) cand('TiltCurve1In turned', p.i, 2, turned(tris, 2)); // a medium bowl
+  }
+  for (const n of ['BlockSlopedUp', 'BlockSlopeUp', 'BlockSlopeDown']) for (let r = 0; r < 4; r++) cand('stock ' + n, STOCK_IDS[n], r, turned(stockTris(byName.get(n)), r));
+
+  const jobs = [];
+  for (const p of stock) if ([...STOCK_DRIVING, 'WallTrack'].includes(CAT[STOCK_IDS[p.name]])) jobs.push({ id: STOCK_IDS[p.name], n: p.name, tris: stockTris(p) });
+  for (const p of D.parts) if (D.families[p.f] != 'Scenery' && !NO_GROUND_TABS.test(p.t)) jobs.push({ id: p.i, n: p.n, mesh: p.ph ?? p.m[0] });
+  const known = new Map(), // kits share their deck shapes
+    same = (l) => JSON.stringify([...l].sort());
+  let fresh = 0,
+    better = 0;
+  for (const j of jobs) {
+    if (LEAVE.test(j.n) || j.id < first) continue;
+    const key = j.mesh ? j.mesh.slice(1).join() : j.n;
+    let best = known.get(key);
+    if (best === undefined) {
+      best = null;
+      const tris = j.tris ?? meshTris(j.mesh),
+        low = heights(tris, false),
+        high = heights(tris, true),
+        room = boxOf(tris).map(([a, b]) => [Math.floor((a + 10.02) / 20) * 20 - 10, Math.ceil((b + 9.98) / 20) * 20 - 10]);
+      // How the top g lies under this deck: over its underside, over its top, share of the deck with nothing under it, gaps.
+      const judge = (g) => {
+        let over = -9,
+          top = -9,
+          miss = 0;
+        const gaps = [];
+        for (const [k, u] of low) {
+          const y = g(k);
+          if (y === undefined) {
+            miss++;
+            continue;
+          }
+          over = Math.max(over, y - u);
+          top = Math.max(top, y - high.get(k));
+          gaps.push(u - y);
+        }
+        gaps.sort((a, b) => a - b);
+        const q = (v) => +(v ?? 99).toFixed(3);
+        return { over: q(over), top: q(top), miss: q(miss / low.size), med: q(gaps[gaps.length >> 1]), p95: q(gaps[Math.floor(gaps.length * 0.95)]) };
+      };
+      // Flat road, and a mound whose rim lies on the ground all round, so that its hollow does not show: plain blocks.
+      const flat = judge(() => 0),
+        near = (k, [a, b]) => {
+          const [i, l] = k.split(',').map(Number);
+          return low.has(i + a + ',' + (l + b));
+        },
+        closed = [...low].every(([k, u]) => u < 0.08 || [[1, 0], [-1, 0], [0, 1], [0, -1]].every((d) => near(k, d)));
+      if (flat.over < 0.02 && (closed || (flat.med < 0.7 && flat.p95 < 3.2))) {
+        const cells = new Map();
+        for (const k of low.keys()) {
+          const [i, l] = k.split(',').map(Number),
+            c = Math.floor((i + 10) / 20) * 4 + ',' + Math.floor((l + 10) / 20) * 4;
+          cells.set(c, (cells.get(c) ?? 0) + 1);
+        }
+        best = { f: [...cells].filter((e) => e[1] >= 3).map(([c]) => [STOCK_IDS.Block, +c.split(',')[0], -1, +c.split(',')[1], 0]), ...flat };
+      }
+      for (const c of cands) {
+        if (c.key != 'DiagUpFloor' && !c.box.every((q, k) => q[0] >= room[k][0] - 0.1 && q[1] <= room[k][1] + 0.1)) continue;
+        const open = c.key.endsWith('Floor') || c.key.startsWith('TiltCurve'), // comes down to nothing: level ground goes on there
+          e = judge((k) => c.top.get(k) ?? (open ? 0 : undefined));
+        if (e.miss > 0.02 || e.top > -0.02 || e.over > (/Steep(Cone|Outer|Bowl)/.test(c.key) ? 0.2 : 0.07) || e.med > 1) continue;
+        if (!best || e.med + e.p95 < best.med + best.p95 - 0.02) best = { f: c.f, ...e };
+      }
+      known.set(key, best);
+    }
+    const twin = twins[j.id];
+    if (!best || (twin && same(twin.t) == same(best.f))) continue;
+    if (!twin) (twins[j.id] = { n: j.n, c: 0, t: [], f: best.f }), fresh++;
+    else if (twin.c < 0.95 && best.med < 0.4) (twin.f = best.f), better++; // a twin that fits exactly keeps its place
+  }
+  fs.writeFileSync(file, JSON.stringify(twins));
+  console.log('our blocks under', fresh, 'parts without a twin and', better, 'whose twin leaves gaps');
+  await topsMain();
+}
+async function topsMain() {
+  const file = path.join(__dirname, 'twins.json'),
+    { tops: _, feet: __, ...twins } = JSON.parse(fs.readFileSync(file, 'utf8')),
+    byName = new Map((await loadStockParts()).map((p) => [p.name, p])),
+    nameOf = Object.fromEntries(Object.entries(STOCK_IDS).map(([n, i]) => [i, n])),
+    bin = fs.readFileSync(path.join(ROOT, 'models', 'tm_blocks.bin')),
+    buf = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength),
+    meshTris = (m) => {
+      const P = new Float32Array(buf, m[1], m[2]),
+        I = new Uint16Array(buf, m[3], m[4]),
+        out = [];
+      for (let i = 0; i < I.length; i += 3) out.push([0, 1, 2].map((k) => [P[I[i + k] * 3], P[I[i + k] * 3 + 1], P[I[i + k] * 3 + 2]]));
+      return out;
+    },
+    used = new Set(Object.values(twins).flatMap((v) => [...v.t, ...(v.f ?? [])].map((q) => q[0]))),
+    tops = {},
+    feet = {};
+  for (const id of [...used].sort((a, b) => a - b)) {
+    const p = D.parts.find((q) => q.i == id),
+      tris = p ? meshTris(p.m[0]) : byName.get(nameOf[id]).tris.map((t) => t.slice(1));
+    // In units over the block's own origin, at the middle of every tile it covers.
+    tops[id] = [...topField(tris)].map(([k, y]) => [...k.split(',').map(Number), y]).filter(([i, l]) => (((i % 5) + 5) % 5) == 2 && (((l % 5) + 5) % 5) == 2).map(([i, l, y]) => [Math.floor(i / 5), Math.floor(l / 5), +y.toFixed(2)]);
+    if (!p) continue;
+    const low = new Map();
+    for (const [a, b, c] of tris) {
+      if ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > -1e-4) continue; // not facing down
+      const k = Math.floor(((a[0] + b[0] + c[0]) / 3 + 10) / 20) + ',' + Math.floor(((a[2] + b[2] + c[2]) / 3 + 10) / 20);
+      low.set(k, Math.min(low.get(k) ?? 1e9, Math.round((a[1] + b[1] + c[1]) / 15)));
+    }
+    const list = [...low].filter((e) => e[1] > 0).map(([k, l]) => [...k.split(',').map(Number), l]);
+    if (list.length) feet[id] = list;
+  }
+  fs.writeFileSync(file, JSON.stringify({ ...twins, tops, feet }));
+  console.log(Object.keys(tops).length, 'tops,', Object.keys(feet).length, 'with a stepped foot');
 }
 
 async function main() {
@@ -239,7 +424,7 @@ async function main() {
   for (const n of ['Straight', 'SlopeUp', 'Slope', 'SlopeUpLong', 'TurnShort', 'StraightTilted', 'PlasticRoadStraight', 'PlasticStockSlopeUpLong'])
     console.log(n, JSON.stringify(Object.values(out).find((v) => v.n == n)));
 }
-main().catch((e) => {
+(process.argv[2] == 'fits' ? fitsMain(+(process.argv[3] ?? 0)) : process.argv[2] == 'tops' ? topsMain() : main()).catch((e) => {
   console.error(e);
   process.exit(1);
 });

@@ -6,7 +6,7 @@ const out=(k,v)=>console.log(k,JSON.stringify(v));
 const panel=`[...document.querySelectorAll('.part-panel.tm')].find(p=>!p.classList.contains('hidden'))`;
 const rect=(sel)=>c.evaluate(`(()=>{const r=(${sel}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
 const realClick=async(x,y)=>{await c.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});await c.sleep(350);await c.send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1});await c.sleep(80);await c.send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',buttons:0,clickCount:1});await c.sleep(400);};
-const p=await rect(`document.querySelectorAll('.category-panel button')[2]`);await realClick(p.x,p.y);await c.sleep(1500); // Wood
+const p=await rect(`document.querySelectorAll('.category-panel button')[4]`);await realClick(p.x,p.y);await c.sleep(1500); // Wood
 // Pick the first custom colour from the colour column
 const cp=await rect(`[...document.querySelectorAll('.color-panel')].find(x=>!x.classList.contains('hidden')).children[5]`);await realClick(cp.x,cp.y);await c.sleep(1000);
 await realClick(300,420);await c.sleep(600);await realClick(300,250);await c.sleep(600);
@@ -24,7 +24,7 @@ out('thumbs after env switch',await c.evaluate(`(()=>{const p=${panel},a=[...p.q
 await c.sleep(3000);await c.shot(T+'bept_winter.png');
 out('saved key',await c.evaluate(`(()=>{const k=Object.keys(localStorage).filter(k=>k.includes('track_'));return k.map(n=>{let d='';try{d=(JSON.parse(localStorage[n]).data||'').slice(0,14)}catch{d=String(localStorage[n]).slice(0,14)}return [n,d]})})()`));
 // Reload the whole page and load it from Custom tracks
-await c.send('Page.navigate',{url:'http://127.0.0.1:8123/Better-Editor-PT/'});
+await c.send('Page.navigate',{url:'http://127.0.0.1:'+(process.env.TMPORT||8123)+'/Better-Editor-PT/'});
 await c.waitFor(`[...document.querySelectorAll('button')].some(b=>b.innerText.trim()=='Editor'&&b.offsetParent)`,60000);await c.sleep(800);
 await c.clickText('Editor');await c.sleep(4000);
 await c.clickText('Load');await c.sleep(1200);await c.clickText('Custom tracks');await c.sleep(1200);

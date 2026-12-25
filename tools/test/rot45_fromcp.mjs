@@ -77,17 +77,18 @@ out.errors = c.logs.filter((l) => /error|Error|exception/.test(l) && !/Failed to
 console.log(JSON.stringify(out, null, 1));
 // The gate is at (-35, 0, -35) turned 45 degrees: a respawn is 1.35 back along it and 0.35 up, facing -135 degrees.
 const [cold, whole, warm] = out.runs,
-  // The first state the page sees is one physics frame on: a car already moving has gone a little way down the line.
+  // From checkpoint starts where the run's car was as the checkpoint counted (version 35.27), up to a unit further on, not
+  // on the respawn spot, and its finish comes a little later than the run's.
   onGate = (r, go = 0.01) =>
-    r && r.spawned && Math.abs(r.pos[0] + 34.0454) < go && Math.abs(r.pos[0] - r.pos[2]) < 1e-4 && Math.abs(r.pos[1] - 0.35) < 0.01 && Math.abs(r.yaw + 135) < 0.01,
+    r && r.spawned && Math.abs(r.pos[0] + 34.0454) < go && Math.abs(r.pos[0] - r.pos[2]) < 1e-3 && Math.abs(r.pos[1] - 0.35) < 0.01 && Math.abs(r.yaw + 135) < 0.01,
   checks = [
     ['standing start tag', out.coldTags.length == 1 && out.coldTags[0].cold],
     ['standing start on the gate, facing along it', onGate(cold) && cold.frames0 <= 1],
     ['standing start finishes', cold?.fin != null],
     ['whole Test finishes', whole && !whole.spawned && whole.fin != null],
     ['tag has the Test speed and time', out.warmTags.length == 1 && !out.warmTags[0].cold],
-    ['From checkpoint starts on the gate on the Test time', onGate(warm, 0.06) && warm.frames0 > 100],
-    ['From checkpoint finishes on about the Test time', warm?.fin != null && Math.abs(warm.fin - whole.fin) < 40],
+    ['From checkpoint starts on the gate on the Test time', onGate(warm, 1) && warm.frames0 > 100],
+    ['From checkpoint finishes on about the Test time', warm?.fin != null && Math.abs(warm.fin - whole.fin) < 200],
     ['no errors', !out.errors.length],
   ];
 for (const [n, ok] of checks) console.log((ok ? 'ok   ' : 'FAIL ') + n);

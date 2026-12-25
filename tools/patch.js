@@ -25,7 +25,7 @@ const G = '(0, R.gn)'; // the bundle's private-field getter in the app scope
 const FAMILIES = '(self.TM.data.families ?? ["Plastic", "Wood", "Stadium", "Ice", "Water"])';
 
 apply('index.html', [
-  ['load the block table first', '<script defer="defer" src="error_screen.bundle.js"></script>', '<script defer="defer" src="nsws_prefs.js"></script><script defer="defer" src="tm_parts.js"></script><script defer="defer" src="tm_runtime.js"></script><script defer="defer" src="tm_cull.js"></script><script defer="defer" src="tm_menu.js"></script><script defer="defer" src="tm_water.js"></script><script defer="defer" src="tm_vehicles.js"></script><script defer="defer" src="tm_hud.js"></script><script defer="defer" src="tm_tools.js"></script><script defer="defer" src="tm_assets.js"></script><script defer="defer" src="tm_autodeco_data.js"></script><script defer="defer" src="tm_autodeco.js"></script><script defer="defer" src="error_screen.bundle.js"></script>'],
+  ['load the block table first', '<script defer="defer" src="error_screen.bundle.js"></script>', '<script defer="defer" src="nsws_prefs.js"></script><script defer="defer" src="tm_parts.js"></script><script defer="defer" src="tm_runtime.js"></script><script defer="defer" src="tm_cull.js"></script><script defer="defer" src="tm_menu.js"></script><script defer="defer" src="tm_water.js"></script><script defer="defer" src="tm_vehicles.js"></script><script defer="defer" src="tm_hud.js"></script><script defer="defer" src="tm_tools.js"></script><script defer="defer" src="tm_assets.js"></script><script defer="defer" src="tm_autodeco_data.js"></script><script defer="defer" src="tm_autodeco_builds.js"></script><script defer="defer" src="tm_autodeco_facade.js"></script><script defer="defer" src="tm_autodeco_houses.js"></script><script defer="defer" src="tm_autodeco_town.js"></script><script defer="defer" src="tm_autodeco_country.js"></script><script defer="defer" src="tm_autodeco_world.js"></script><script defer="defer" src="tm_autodeco_design.js"></script><script defer="defer" src="tm_autodeco_director.js"></script><script defer="defer" src="tm_autodeco_stage.js"></script><script defer="defer" src="tm_autodeco_beasts.js"></script><script defer="defer" src="tm_autodeco_menagerie.js"></script><script defer="defer" src="tm_autodeco_herds.js"></script><script defer="defer" src="tm_autodeco_nature.js"></script><script defer="defer" src="tm_autodeco_city.js"></script><script defer="defer" src="tm_autodeco_road.js"></script><script defer="defer" src="tm_autodeco_finish.js"></script><script defer="defer" src="tm_autodeco_places.js"></script><script defer="defer" src="tm_autodeco_prompt.js"></script><script defer="defer" src="tm_autodeco_smooth.js"></script><script defer="defer" src="tm_autodeco_blend.js"></script><script defer="defer" src="tm_autodeco_rules.js"></script><script defer="defer" src="tm_autodeco_estate_kit.js"></script><script defer="defer" src="tm_autodeco_estate.js"></script><script defer="defer" src="tm_autodeco_land.js"></script><script defer="defer" src="tm_autodeco_sky.js"></script><script defer="defer" src="tm_autodeco.js"></script><script defer="defer" src="error_screen.bundle.js"></script>'],
   ['NSWS bridge', '<script defer="defer" src="main.bundle.js"></script>', '<script defer="defer" src="main.bundle.js"></script><script defer="defer" src="nsws_bridge.js"></script>'],
   // Not So Weekly Shorts' Cuppa Build Off: the finish guard (only does anything when NSWS asks, through nsws_bridge.js).
   ['NSWS cup guard', '<script defer="defer" src="nsws_bridge.js"></script>', '<script defer="defer" src="nsws_bridge.js"></script><script defer="defer" src="nsws_cup.js"></script>'],
@@ -35,6 +35,8 @@ apply('index.html', [
   ['NSWS cursor lock', '<script defer="defer" src="nsws_prefs.js"></script>', '<script defer="defer" src="nsws_prefs.js"></script><script defer="defer" src="nsws_cursor_lock.js"></script>'],
   ['Select tool', '<script defer="defer" src="tm_tools.js"></script>', '<script defer="defer" src="tm_tools.js"></script><script defer="defer" src="tm_select.js"></script>'],
   // Night lights (tm_lights.js): lamp posts and lit windows glow and light the blocks after dark.
+  // tm_zfight.js: no flicker where faces of two parts share a plane.
+  ["z-fighting", '<script defer="defer" src="tm_cull.js"></script>', '<script defer="defer" src="tm_cull.js"></script><script defer="defer" src="tm_zfight.js"></script>'],
   ["night lights", "<script defer=\"defer\" src=\"main.bundle.js\"></script>", "<script defer=\"defer\" src=\"tm_lights.js\"></script><script defer=\"defer\" src=\"main.bundle.js\"></script>"],
   ['phones and controllers', '<script defer="defer" src="nsws_bridge.js"></script>', '<script defer="defer" src="nsws_wheel.js"></script><script defer="defer" src="nsws_gamepad.js"></script><script defer="defer" src="nsws_padnav.js"></script><script defer="defer" src="tm_touch.js"></script><script defer="defer" src="tm_pad.js"></script><script defer="defer" src="nsws_bridge.js"></script>'],
 ]);
@@ -508,16 +510,25 @@ apply('main.bundle.js', [
   ["night lights: mountain material", "e.addMaterial((0, s.gn)(this, m, \"f\")));", "self.NightLights?.patch((0, s.gn)(this, m, \"f\")),\n              e.addMaterial((0, s.gn)(this, m, \"f\")));"],
   ["night lights: a part's lamps", "const q = nu.ec(n);", "const q = self.NightLights ? self.NightLights.geometry(nu.ec(n), e, t, rgb) : nu.ec(n);"],
   ["night lights: placed parts", "l.setMatrixAt(e, o[e].matrix);", "l.setMatrixAt(e, o[e].matrix);\n                self.NightLights?.mesh(l);"],
+  // tm_zfight.js: parts whose faces share a plane stop flickering. A rank per placed part, drawn as a tiny depth shift.
+  ["z-fighting: block material", "self.NightLights?.patch(a);\n          e.addMaterial(a);", "self.NightLights?.patch(a);\n          self.TM.zfight?.patch(a);\n          e.addMaterial(a);"],
+  ["z-fighting: a part placed", "(0, v.gn)(this, l, \"f\").push(y);\n", "(0, v.gn)(this, l, \"f\").push(y);\n            self.TM.zfight?.put(this, y, (0, v.gn)(this, c, \"f\"));\n"],
+  ["z-fighting: an empty track", "delete this.__beSpawns,\n", "delete this.__beSpawns,\n              self.TM.zfight?.clear(this),\n"],
+  ["z-fighting: parts in one tile", "null == e ? (0, v.gn)(this, c, \"f\").set(s, [y]) : e.push(y);", "null == e ? (0, v.gn)(this, c, \"f\").set(s, [y]) : (self.TM.zfight?.meet(y, e), e.push(y));"],
+  ["z-fighting: a part taken away", "(0, v.gn)(this, l, \"f\").splice(e, 1);\n", "(0, v.gn)(this, l, \"f\").splice(e, 1);\n            self.TM.zfight?.drop(t);\n"],
+  ["z-fighting: a mesh's parts", "self.NightLights?.mesh(l);", "self.NightLights?.mesh(l);\n                self.TM.zfight?.mesh(l, o);"],
+  ["z-fighting: ranks once the meshes are built", "((0, v.gn)(this, i, \"m\", m).call(this), (0, v.gn)(this, u, \"f\").clear());", "((0, v.gn)(this, i, \"m\", m).call(this), (0, v.gn)(this, u, \"f\").clear());\n            self.TM.zfight?.refresh(this);"],
   ["night lights: each frame", "const night = !0 === e.night;", "const night = !0 === e.night;\n            self.NightLights?.frame((0, i.gn)(this, M, \"f\"), e);"],
-  // Checkpoint colours (tm_runtime.js cpSlots): checkpoint parts get a colour slot per checkpoint colour, and the
-  // track's meshes take the Winter or Desert slot of a coloured checkpoint on those environments (cpSlot).
+  // Checkpoint colours (tm_runtime.js cpSlots): checkpoint parts get a colour slot per banner colour, and the track's
+  // meshes take the slot of the ground a coloured checkpoint has, its own or the environment's (cpSlot).
   ["checkpoint colours: part slots", "(this.colors = r),", "(this.colors = self.TM.cpSlots(r, null != s && 0 == s.type)),"],
+  ["checkpoint colours: known colours", "if (o != x.A.Default && !p.colors.has(o)) throw", "if (o != x.A.Default && !self.TM.cpHas(p.colors, o)) throw"],
+  ["checkpoint colours: track meshes", "(r == x.A.Default && (r = n), i.trackPartData == e && r == t && o.push(i));", "(r == x.A.Default && (r = n), i.trackPartData == e && self.TM.cpSlot(r, n) == t && o.push(i));"],
   [
-    "checkpoint colours: track meshes",
-    "(A = function (e, t, n, i, a, s) {\n            const o = [];",
-    "(A = function (e, t, n, i, a, s) {\n            const o = [],\n              cpS = self.TM.cpSlot(t, n);",
+    "checkpoint colours: edited colours",
+    "                t = x.A.Desert;\n            }\n            for (let n = 0; n < (0, v.gn)(this, p, \"f\").length; ++n) {",
+    "                t = x.A.Desert;\n            }\n            for (const n of (0, v.gn)(this, u, \"f\").values()) self.TM.cpTouched(n, t);\n            for (let n = 0; n < (0, v.gn)(this, p, \"f\").length; ++n) {",
   ],
-  ["checkpoint colours: track mesh lookup", "const n = e.colors.get(t);\n              if (null == n) throw new Error(\"Mesh is not loaded\");\n              // tm_cull.js", "const n = e.colors.get(cpS);\n              if (null == n) throw new Error(\"Mesh is not loaded\");\n              // tm_cull.js"],
   // Checkpoint numbers while driving (tm_hud.js TM.cpNums): what the labels need from the track scene, put up by the
   // race and the replay sessions after they load the track, taken down when the scene loads another track.
   [
@@ -756,7 +767,8 @@ apply('112.bundle.js', [
             ((e.material = (0, i.gn)(this, je, "f")),`,
     `} else if (((e = t.trackPartData.colors.get(at.A.Summer)?.clone()), null == e))
               throw new Error("Track part mesh has not loaded yet");
-            if (t.trackPartData?.configuration.tm) {
+            const beLook = t.trackPartData?.configuration.tm || t.cpRows; // the stock checkpoints too: their ground and banner
+            if (beLook) {
               // Show the colour that will actually be placed: the picked colour, or this environment's default.
               let n = (0, i.gn)(this, Kt, "m", Zn).call(this);
               if (n == at.A.Default)
@@ -773,7 +785,7 @@ apply('112.bundle.js', [
               const s = t.trackPartData.colors.get(n);
               null != s && (e = s.clone());
             }
-            ((e.material = t.trackPartData?.configuration.tm ? self.TM.ui.ghostMaterial(w, (0, i.gn)(this, je, "f")) : (0, i.gn)(this, je, "f")),`,
+            ((e.material = beLook ? self.TM.ui.ghostMaterial(w, (0, i.gn)(this, je, "f")) : (0, i.gn)(this, je, "f")),`,
   ],
   ['no eager thumbnails', 'if (n.category == t && null != n.id && !n.image.hasAttribute("src")) {', 'if (n.category == t && null != n.id && !n.image.hasAttribute("src") && !n.button.__tm) {'],
   [
@@ -1064,8 +1076,8 @@ apply('112.bundle.js', [
                     !0)
                   );
                 },
-                thumb: (id, c) =>
-                  c == at.A.Default ? Promise.resolve("images/empty.svg") : Rt((0, i.gn)(this, Jt, "f").getPart(id).colors.get(c)),
+                thumb: (id, c, front) =>
+                  c == at.A.Default ? Promise.resolve("images/empty.svg") : Rt((0, i.gn)(this, Jt, "f").getPart(id).colors.get(c), front),
                 envColor: () => {
                   const e = (0, i.gn)(this, jt, "f").environment;
                   return e == Dt.A.Winter ? at.A.Winter : e == Dt.A.Desert ? at.A.Desert : at.A.Summer;
@@ -1092,14 +1104,47 @@ apply('112.bundle.js', [
     'e.isCheckpoint &&\n                    (a =\n                      self.TM.joinOrder?.((0, i.gn)(this, jt, "f").getCheckpoints(), { id: e.id, x: t.x, y: t.y, z: t.z, rotation: (0, i.gn)(this, ln, "f"), rotationAxis: (0, i.gn)(this, cn, "f") }) ??\n                      (0, i.gn)(this, ve, "f").checkpointOrder);',
   ],
   ['joined checkpoint label', 'for (const n of e) {\n              const e = P.hT(n.rotation, n.rotationAxis),', 'for (const n of self.TM.joinLabels?.(e) ?? e) {\n              const e = P.hT(n.rotation, n.rotationAxis),'],
-  // Checkpoint colours: the colour panel leaves out the hidden Winter and Desert slots (tm_runtime.js cpSlots), and the
-  // ghost of a new block shows a checkpoint colour on this environment's road.
+  // Checkpoint colours: a checkpoint's colour panel has a Ground and a Banner row instead of one button per colour slot
+  // (tm_menu.js cpRows, filled the first time it shows), and the ghost of a new block shows the pair in hand.
+  ["checkpoint colours: colour panel", "const t = [at.A.Default].concat(Array.from(n.colors.keys()));", "const t = self.TM.cpHas(n.colors, 48) ? [] : [at.A.Default].concat(Array.from(n.colors.keys()));"],
   [
-    "checkpoint colours: colour buttons",
-    '                  if (t == at.A.Default) ((o.src = "images/empty.svg"), (o.className = ""));\n                  else {',
-    '                  if (t == at.A.Default) ((o.src = "images/empty.svg"), (o.className = ""));\n                  else if (self.TM.isCpColor(t)) ((o.src = self.TM.cpIcon(t)), (o.className = ""), (s.title = self.TM.cpName(t)));\n                  else {',
+    "checkpoint colours: rows",
+    "              colorButtons: r,\n",
+    `              colorButtons: r,
+              cpRows: self.TM.cpHas(n.colors, 48)
+                ? self.TM.ui.cpRows(h, n.colors, {
+                    pick: (e) => {
+                      ((0, i.gn)(this, Ft, "f").playUIClick(),
+                        (0, i.GG)(this, yn, e, "f"),
+                        (0, i.gn)(this, Kt, "m", Jn).call(this));
+                    },
+                    thumb: (e) => Rt((0, i.gn)(this, Jt, "f").getPart(n.configuration.id).colors.get(e), !0),
+                  })
+                : null,
+`,
   ],
-  ["checkpoint colours: colour panel", "const t = [at.A.Default].concat(Array.from(n.colors.keys()));", "const t = [at.A.Default].concat(Array.from(n.colors.keys()).filter((k) => !self.TM.cpHidden(k)));"],
+  // Their pictures: from the front and a little above, as large as fits, so the banner's colour shows on a small button.
+  ["checkpoint colours: picture", "      async function Rt(t) {", "      async function Rt(t, beFront) {"],
+  [
+    "checkpoint colours: picture's view",
+    "                _t.updateProjectionMatrix(),\n                Bt.clear(),\n                Ut.add(t),\n                Bt.render(Ut, _t),",
+    `                beFront && self.TM.cpView(_t, t.geometry, n.center),
+                _t.updateProjectionMatrix(),
+                Bt.clear(),
+                Ut.add(t),
+                Bt.render(Ut, _t),
+                beFront && (_t.position.set(1e3, 1e3, 1e3), _t.lookAt(0, 0, 0)),`,
+  ],
+  [
+    "checkpoint colours: colour in hand",
+    "          return (0, i.gn)(this, Gn, \"f\")[(0, i.gn)(this, xn, \"f\")].colorButtons.some(",
+    "          const cp = (0, i.gn)(this, Gn, \"f\")[(0, i.gn)(this, xn, \"f\")];\n          if (cp.cpRows) return self.TM.cpHas(cp.trackPartData.colors, (0, i.gn)(this, yn, \"f\")) ? (0, i.gn)(this, yn, \"f\") : at.A.Default;\n          return (0, i.gn)(this, Gn, \"f\")[(0, i.gn)(this, xn, \"f\")].colorButtons.some(",
+  ],
+  [
+    "checkpoint colours: rows shown",
+    "            if (null != e.id)\n              for (const [t, s, o] of e.colorButtons)",
+    "            e.cpRows?.paint(n);\n            if (null != e.id)\n              for (const [t, s, o] of e.colorButtons)",
+  ],
   [
     "checkpoint colours: ghost",
     "const s = t.trackPartData.colors.get(n);\n              null != s && (e = s.clone());",
@@ -1143,13 +1188,12 @@ apply('112.bundle.js', [
   ["fine grid: cut takes half-tile cells", "            const r = (0, i.gn)(this, jt, \"f\").deletePartsWithin(t, e, n, s, o, a);", "            const r = (0, i.gn)(this, jt, \"f\").deletePartsWithin(t, e, n, s, o, a, beC);"],
   ["checkpoint numbers: back in the editor", "            (0, i.gn)(this, kn, \"f\")?.dispose(),\n            (0, i.GG)(this, kn, new z((0, i.gn)(this, Zt, \"f\")), \"f\"),", "            self.TM.cpNums?.hideAll(),\n            (0, i.gn)(this, kn, \"f\")?.dispose(),\n            (0, i.GG)(this, kn, new z((0, i.gn)(this, Zt, \"f\")), \"f\"),"],
   // Plain mode (tm_menu.js setPlain, Not So Weekly Shorts' "Turn off Better Editor"): nothing a stock PolyTrack2 code cannot
-  // carry is offered. The grid button skips its fine step, the 45 degree step button is hidden and off, and a
-  // checkpoint's colour buttons are marked so the menu's style sheet can hide them.
+  // carry is offered. The grid button skips its fine step, and the 45 degree step button is hidden and off. The menu's
+  // style sheet hides a checkpoint's Banner row (tm_menu.js cpRows).
   ["plain mode: no fine grid","d ? ((d = !1), (self.__beGridFine = !1)) : self.__beGridFine ? ((d = !0), (self.__beGridFine = !1)) : (self.__beGridFine = !0),","d ? ((d = !1), (self.__beGridFine = !1)) : self.__beGridFine || self.__bePlain ? ((d = !0), (self.__beGridFine = !1)) : (self.__beGridFine = !0),"],
   ["plain mode: fine grid steps back","            (self.__beGridFine = !1),\n            g.appendChild(f),","            (self.__beGridFine = !1),\n            (self.__beGridPlain = () => {\n              self.__beGridFine && ((self.__beGridFine = !1), (f.src = \"images/grid_small.svg\"), o(d));\n            }),\n            g.appendChild(f),"],
   ["plain mode: 45 degree step off","                row.appendChild(u),\n                row.appendChild(step),","                (self.__beTurnPlain = () => {\n                  (self.__beRot45 && ((self.__beRot45 = !1), (label.innerHTML = \"90°<small>step</small>\"), step.classList.remove(\"selected\")),\n                    (self.__beCupEditor?.turn() ?? 0) % 1 != 0 && r());\n                }),\n                row.appendChild(u),\n                row.appendChild(step),"],
-  ["plain mode: editor hooks","              types: () => (0, i.gn)(this, Jt, \"f\"),","              types: () => (0, i.gn)(this, Jt, \"f\"),\n              // Plain mode (tm_menu.js): the turn in hand, and a checkpoint colour in hand goes back to Default.\n              turn: () => (0, i.gn)(this, ln, \"f\"),\n              plainColour: () => self.TM.isCpColor((0, i.gn)(this, yn, \"f\")) && ((0, i.GG)(this, yn, at.A.Default, \"f\"), !0),"],
-  ["plain mode: checkpoint colour buttons","((o.src = self.TM.cpIcon(t)), (o.className = \"\"), (s.title = self.TM.cpName(t)));","((o.src = self.TM.cpIcon(t)), (o.className = \"\"), (s.title = self.TM.cpName(t)), s.classList.add(\"be-cpc\"));"],
+  ["plain mode: editor hooks","              types: () => (0, i.gn)(this, Jt, \"f\"),","              types: () => (0, i.gn)(this, Jt, \"f\"),\n              // Plain mode (tm_menu.js): the turn in hand, and a checkpoint colour in hand goes back to its ground.\n              turn: () => (0, i.gn)(this, ln, \"f\"),\n              plainColour: () => self.TM.isCpColor((0, i.gn)(this, yn, \"f\")) && ((0, i.GG)(this, yn, self.TM.cpGround((0, i.gn)(this, yn, \"f\")), \"f\"), !0),"],
   // Phones and controllers (tm_touch.js, tm_pad.js).
   ["touch and controller: the editor's hand", "              types: () => (0, i.gn)(this, Jt, \"f\"),\n              // Plain mode (tm_menu.js)", "              types: () => (0, i.gn)(this, Jt, \"f\"),\n              // The editor's hand without a mouse or keyboard: the touch buttons (tm_touch.js) and a controller (tm_pad.js).\n              // Both aim at the middle of the view.\n              hand: {\n                kind: () =>\n                  (0, i.gn)(this, An, \"f\") || (0, i.gn)(this, Mn, \"f\")\n                    ? \"area\"\n                    : null != (0, i.gn)(this, Wn, \"f\")\n                      ? \"paste\"\n                      : null == (0, i.gn)(this, xn, \"f\")\n                        ? \"none\"\n                        : null == (0, i.gn)(this, Gn, \"f\")[(0, i.gn)(this, xn, \"f\")].id\n                          ? \"erase\"\n                          : \"part\",\n                corner: () => null != (0, i.gn)(this, En, \"f\"),\n                use: (on) => {\n                  (0, i.GG)(this, nn, on, \"f\");\n                },\n                tap: () => (0, i.gn)(this, Zt, \"f\").canvas.dispatchEvent(new MouseEvent(\"click\")),\n                erase: (on) => {\n                  (0, i.GG)(this, en, on, \"f\");\n                },\n                eraser: () => ((0, i.gn)(this, Kt, \"m\", Qn).call(this, null), (0, i.gn)(this, Kt, \"m\", $n).call(this, (0, i.gn)(this, Gn, \"f\").findIndex((e) => null == e.id))),\n                cancel: () =>\n                  (0, i.gn)(this, An, \"f\") || (0, i.gn)(this, Mn, \"f\")\n                    ? ((0, i.GG)(this, An, !1, \"f\"), (0, i.GG)(this, Mn, !1, \"f\"), (0, i.GG)(this, En, null, \"f\"), !0)\n                    : null != (0, i.gn)(this, Wn, \"f\")\n                      ? ((0, i.GG)(this, Wn, null, \"f\"), (0, i.gn)(this, Kt, \"m\", Jn).call(this), !0)\n                      : null != (0, i.gn)(this, xn, \"f\") && (self.__beCupEditor.select.hold(), !0),\n                rotate: () => {\n                  ((0, i.GG)(this, ln, self.TM.nextTurn((0, i.gn)(this, ln, \"f\"), !!self.__beRot45 && null == (0, i.gn)(this, Wn, \"f\")), \"f\"),\n                    ((0, i.gn)(this, Ge, \"f\").rotation = (0, i.gn)(this, ln, \"f\")),\n                    (0, i.gn)(this, Kt, \"m\", ni).call(this));\n                },\n                undo: () => (0, i.gn)(this, Kt, \"m\", Kn).call(this),\n                redo: () => (0, i.gn)(this, Kt, \"m\", Fn).call(this),\n                pick: () => (0, i.gn)(this, Kt, \"m\", Rn).call(this),\n                test: () => (0, i.gn)(this, Kt, \"m\", Hn).call(this),\n                height: (d) => {\n                  (0, i.GG)(this, Kt, Math.max(0, (0, i.gn)(this, Kt, \"a\", ti) + d * (self.__beGridFine ? 0.5 : 1)), \"a\", ei);\n                },\n                // Sideways and forwards (-1 to 1), turn and tilt (radians), and how many times as far away.\n                camera: (x, z, turn, tilt, zoom, seconds) => {\n                  const c = (0, i.gn)(this, qe, \"f\"),\n                    o = (0, i.gn)(this, De, \"f\"),\n                    v = new w.Pq0(x, 0, z).applyQuaternion(c.quaternion),\n                    flat = Math.hypot(v.x, v.z);\n                  if (flat > 1e-6) {\n                    const by = (1.6 * o.getDistance() * seconds * Math.min(1, Math.hypot(x, z))) / flat;\n                    (c.position.set(c.position.x + v.x * by, c.position.y, c.position.z + v.z * by),\n                      o.target.set(o.target.x + v.x * by, o.target.y, o.target.z + v.z * by));\n                  }\n                  const d = c.position.clone().sub(o.target),\n                    far = Math.max(o.minDistance, Math.min(o.maxDistance, d.length() * zoom)),\n                    a = Math.atan2(d.z, d.x) + turn,\n                    b = Math.max(0.02, Math.min(Math.PI / 2 - 0.001, Math.asin(d.y / d.length()) + tilt));\n                  (c.position.set(\n                    o.target.x + Math.cos(b) * Math.cos(a) * far,\n                    o.target.y + Math.sin(b) * far,\n                    o.target.z + Math.cos(b) * Math.sin(a) * far,\n                  ),\n                    o.update());\n                },\n              },\n              // Plain mode (tm_menu.js)"],
   ["controller: aim at the middle", "          if ((0, i.gn)(this, ie, \"f\").touchEnabled)\n            t = new w.Pq0(", "          if ((0, i.gn)(this, ie, \"f\").touchEnabled || self.__bePadAim)\n            t = new w.Pq0("],
@@ -1293,6 +1337,7 @@ apply('112.bundle.js', [
     ["test from checkpoint v2: // Keys pressed while held are stamped with frames the clock", "                if (t.hasStarted && t.frames < Qa.maxFrames && !t.isPaused)\n                  if (null != t.userControls) {\n                    for (; t.userControls.buffer.length > 0 && t.userControls.buffer[0].frame <= t.frames;) {\n                      const e = t.userControls.buffer.shift();\n                      null != e &&", "                if (t.hasStarted && t.frames < Qa.maxFrames && !t.isPaused)\n                  if (null != t.userControls) {\n                    // Keys pressed while held are stamped with frames the clock hasn't reached: they count at once.\n                    for (; t.userControls.buffer.length > 0 && (t.userControls.buffer[0].frame <= t.frames || null != t.beHold);) {\n                      const e = t.userControls.buffer.shift();\n                      null != e &&"],
     // Checkpoint colours (tm_runtime.js cpSlots): a checkpoint in one of them is a known colour here too.
     ["checkpoint colours: part slots", "(this.colors = s),", "(this.colors = self.TM.cpSlots(s, null != a && 0 == a.type)),"],
+    ["checkpoint colours: known colours", "if (a != Ja.Default && !h.colors.has(a)) throw", "if (a != Ja.Default && !self.TM.cpHas(h.colors, a)) throw"],
   ]);
   // The enum IIFE runs at the top of the bundle, so the table has to be there before anything else.
   const p = path.join(to, file);

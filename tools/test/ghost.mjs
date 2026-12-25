@@ -4,7 +4,7 @@ const c = await openEditor(9346, 1280, 800);
 const rect = (sel) => c.evaluate(`(()=>{const r=(${sel}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
 const move = async (x, y) => { for (let i = 0; i < 6; i++) { await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + i, y }); await c.sleep(120); } };
 console.log('labels', await c.evaluate(`[...document.querySelectorAll('.category-panel .tm-cat-label')].map(l=>l.textContent)`));
-for (const [n, name] of [[2, 'wood'], [1, 'plastic']]) {
+for (const [n, name] of [[4, 'wood'], [3, 'plastic']]) {
   const b = await rect(`document.querySelectorAll('.category-panel button')[${n}]`);
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b.x, y: b.y });
   await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: b.x, y: b.y, button: 'left', buttons: 1, clickCount: 1 });

@@ -218,9 +218,10 @@ self.TM.cull = (() => {
     return (of[grid] = { pos: Float32Array.from(pos), nor: Float32Array.from(nor), col: Float32Array.from(col), index: Uint32Array.from(index) });
   }
 
+  // An instance colour stays the track's own business, unless it only carries tm_zfight.js' ranks: those go along with each part.
   const canJoin = (m) => {
     const a = m.geometry.attributes;
-    return m.isInstancedMesh && !Array.isArray(m.material) && !m.material.transparent && m.material.vertexColors && a.position && a.normal && a.color?.itemSize === 3 && !m.instanceColor;
+    return m.isInstancedMesh && !Array.isArray(m.material) && !m.material.transparent && m.material.vertexColors && a.position && a.normal && a.color?.itemSize === 3 && (!m.instanceColor || m.instanceColor.beRanks);
   };
   // A box squashed onto the ground by a flat shadow's matrix, as [x, y, z, radius]; null with the sun too low for one.
   function squashed(b, e) {
@@ -303,7 +304,9 @@ self.TM.cull = (() => {
         let kind = kinds.get(kk);
         if (!kind) kinds.set(kk, (kind = { geometry: g, material: m.material, at: this.kinds.push(null) - 1, mesh: null, shadow: null, size: 0, count: 0 })), (this.kinds[kind.at] = kind);
         const { min, max } = g.boundingBox,
-          a = m.instanceMatrix.array;
+          a = m.instanceMatrix.array,
+          ranks = m.instanceColor?.array;
+        if (ranks) this.ranked = true;
         for (let i = 0; i < m.count; i++) {
           const e = a.slice(i * 16, i * 16 + 16),
             box = [e[12], e[13], e[14], e[12], e[13], e[14]];
@@ -316,7 +319,7 @@ self.TM.cull = (() => {
             k = at.join('|') + '|' + m.material.id;
           let cell = cells.get(k);
           if (!cell) cells.set(k, (cell = { at, material: m.material, parts: [], box: emptyBox(), near: false, ball: null, flat: null, far: null }));
-          cell.parts.push(kind, e);
+          cell.parts.push(kind, e, ranks ? ranks.slice(i * 3, i * 3 + 3) : null);
           grow(cell.box, box);
         }
       }
@@ -412,7 +415,7 @@ self.TM.cull = (() => {
     *bake(b, grid) {
       let nv = 0,
         ni = 0;
-      for (const c of b.cells) for (let i = 0; i < c.parts.length; i += 2) {
+      for (const c of b.cells) for (let i = 0; i < c.parts.length; i += 3) {
         yield;
         const s = simplify(c.parts[i].geometry, grid);
         nv += s.pos.length;
@@ -424,10 +427,11 @@ self.TM.cull = (() => {
         o = 0;
       for (const c of b.cells) {
         c.start = o;
-        for (let i = 0; i < c.parts.length; i += 2) {
+        for (let i = 0; i < c.parts.length; i += 3) {
           yield;
           const s = simplify(c.parts[i].geometry, grid),
             e = c.parts[i + 1],
+            shift = self.TM.zfight?.shifts(c.parts[i + 2]),
             first = v / 3;
           for (let k = 0; k < s.pos.length; k += 3, v += 3) {
             const x = s.pos[k], y = s.pos[k + 1], z = s.pos[k + 2], a = s.nor[k], d = s.nor[k + 1], f = s.nor[k + 2];
@@ -436,6 +440,9 @@ self.TM.cull = (() => {
               nor[v + j] = e[j] * a + e[4 + j] * d + e[8 + j] * f;
               col[v + j] = s.col[k + j];
             }
+            // Faces in one plane with another part's: moved a hair apart here, a joined mesh has no ranks.
+            const off = shift ? shift(nor[v], nor[v + 1], nor[v + 2]) : 0;
+            if (off) for (let j = 0; j < 3; j++) pos[v + j] += off * nor[v + j];
           }
           for (let k = 0; k < s.index.length; k++) index[o++] = first + s.index[k];
         }
@@ -608,7 +615,7 @@ self.TM.cull = (() => {
     // The parts of the near cells, one instanced mesh a kind.
     fill(near, shadow, x, y, z) {
       for (const k of this.kinds) k.count = 0;
-      for (const c of near) for (let i = 0; i < c.parts.length; i += 2) c.parts[i].count++;
+      for (const c of near) for (let i = 0; i < c.parts.length; i += 3) c.parts[i].count++;
       for (const k of this.kinds) {
         if (k.count > k.size) {
           for (const m of [k.mesh, k.shadow]) if (m) {
@@ -621,6 +628,7 @@ self.TM.cull = (() => {
           a.setUsage?.(35048); // DYNAMIC_DRAW
           k.mesh = this.mesh(k.geometry, k.material, 0, a);
           k.shadow = this.shade(k.geometry, 0, a);
+          if (this.ranked) (k.mesh.instanceColor = this.attribute(new Float32Array(k.size * 3).fill(1), 3)).setUsage?.(35048);
           for (const m of [k.mesh, k.shadow]) if (m) m.boundingSphere = this.sphere([0, 0, 0, 1]);
         }
         if (k.mesh) {
@@ -628,6 +636,7 @@ self.TM.cull = (() => {
           k.mesh.visible = k.count > 0;
           k.mesh.boundingSphere.center.set(x, y, z); // drawn first, so what they hide costs less
           if (k.count) k.mesh.instanceMatrix.needsUpdate = true;
+          if (k.count && k.mesh.instanceColor) k.mesh.instanceColor.needsUpdate = true;
         }
         if (k.shadow) {
           k.shadow.count = k.count;
@@ -635,9 +644,11 @@ self.TM.cull = (() => {
         }
         k.count = 0;
       }
-      for (const c of near) for (let i = 0; i < c.parts.length; i += 2) {
+      for (const c of near) for (let i = 0; i < c.parts.length; i += 3) {
         const k = c.parts[i];
-        k.mesh.instanceMatrix.array.set(c.parts[i + 1], k.count++ * 16);
+        k.mesh.instanceMatrix.array.set(c.parts[i + 1], k.count * 16);
+        if (c.parts[i + 2]) k.mesh.instanceColor.array.set(c.parts[i + 2], k.count * 3);
+        k.count++;
       }
     }
 

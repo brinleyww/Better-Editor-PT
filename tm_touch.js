@@ -123,6 +123,13 @@ ${P} .part-panel.tm .tm-grass { position: static; flex: none; padding: 0 16px; f
 ${P} > .color-panel:not(.hidden) { grid-area: 5 / 1 / auto / -1; display: flex; gap: 8px; height: auto; padding: 0 0 14px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 ${P} > .color-panel button { flex: none; width: 76px; height: 76px; padding: 4px; }
 ${P} > .color-panel button > img { width: 100%; height: 100%; }
+/* A checkpoint's rows (tm_menu.js cpRows): the name in front, the buttons slide. */
+${P} > .color-panel.be-cp:not(.hidden) { position: static; width: auto; max-height: none; flex-direction: column; gap: 6px; padding: 0 0 12px; overflow: hidden; background: none; }
+${P} > .color-panel.be-cp > .be-cp-row, ${E} > .be-sel .be-cp-row { display: flex; align-items: center; min-width: 0; }
+${P} > .color-panel.be-cp > .be-cp-row > span, ${E} > .be-sel .be-cp-row > span { flex: none; width: 96px; margin: 0; font-size: 20px; line-height: 22px; white-space: normal; }
+${P} > .color-panel.be-cp > .be-cp-row > div, ${E} > .be-sel .be-cp-row > div { flex: 1 1 0; min-width: 0; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+${P} > .color-panel.be-cp button, ${P} > .color-panel.be-cp > .be-cp-row.block button { width: 64px; height: 64px; }
+${E} > .be-sel > .be-sel-colors.be-cp { flex: 1 1 100%; flex-flow: column nowrap; align-items: stretch; gap: 4px; min-width: 0; }
 ${P} .part-panel.tm .tm-tabs { grid-area: 3 / 1 / auto / -1; display: flex; gap: 6px; width: auto; padding: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; background: none; }
 ${P} .part-panel.tm .tm-tabs button { flex: none; width: auto; height: 64px; margin: 0; padding: 0 20px; font-size: 22px; line-height: 1; white-space: nowrap; }
 ${P} .part-panel.tm .tm-list { grid-area: 4 / 1 / auto / -1; padding: 0 0 24px; scrollbar-width: none; }
@@ -158,8 +165,8 @@ ${E} > .be-sel .button { flex: none; height: 80px; min-width: 80px; padding: 0 1
 ${E} > .be-sel .button.be-del { background-color: #8a2c2c; }
 ${E} > .be-sel .button.selected { background-color: var(--button-hover-color); }
 ${E} > .be-sel .button > img { width: 32px; height: 32px; }
-${E} > .be-sel .be-sel-colors > .button { height: 72px; padding: 6px; }
-${E} > .be-sel .be-sel-colors > .button > img { width: 60px; height: 60px; }
+${E} > .be-sel .be-sel-colors .button { height: 72px; padding: 6px; }
+${E} > .be-sel .be-sel-colors .button > img { width: 60px; height: 60px; }
 
 /* The Assets tray lies under everything else. */
 ${E} > .be-as-tray { left: 0 !important; right: 0 !important; min-width: 0; }
@@ -215,10 +222,13 @@ ${P} :is(.part-panel.tm .tm-tabs, .be-hits) > button { border: none; padding: 0 
 ${E} > .be-sel:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 4px; }
 ${E} > .be-sel > .be-sel-head { display: none; }
 ${E} > .be-sel > .be-sel-row, ${E} > .be-sel .be-sel-join { gap: 4px; }
-${E} > .be-sel .button, ${E} > .be-sel .be-sel-colors > .button { flex-direction: column; gap: 6px; min-width: 76px; height: 72px; padding: 0 8px; font-size: 17px; line-height: 1; }
+${E} > .be-sel .button, ${E} > .be-sel .be-sel-colors .button { flex-direction: column; gap: 6px; min-width: 76px; height: 72px; padding: 0 8px; font-size: 17px; line-height: 1; }
 ${E} > .be-sel .button > img { width: 28px; height: 28px; }
-${E} > .be-sel .be-sel-colors > .button { min-width: 64px; }
-${E} > .be-sel .be-sel-colors > .button > img { width: 52px; height: 52px; }
+${E} > .be-sel .be-sel-colors .button { min-width: 64px; }
+${E} > .be-sel .be-sel-colors .button > img { width: 52px; height: 52px; }
+${E} > .be-sel .be-cp-row > span { width: 84px; }
+${E} > .be-sel .be-cp-row > div { gap: 4px; }
+${E} > .be-sel .be-cp-row .button { min-width: 0; width: 62px; height: 62px; padding: 4px; }
 /* Thinner bars at the bottom. */
 .be-touch .be-dock { padding: 6px; }
 .be-touch .be-dock > button { gap: 6px; height: 72px; font-size: 18px; }
@@ -267,6 +277,8 @@ ${E}.be-menu > .be-sel, .be-touch:not(.be-fold) .editor-ui > .be-sel, ${E}:has(>
   /* Between redo and Test. */
   ${E} > .be-sel { top: 20px !important; left: calc(var(--l) + 276px) !important; right: auto !important; z-index: 7; width: max-content; max-width: calc(100% - 276px - 254px - var(--l) - var(--r)); flex-flow: row nowrap !important; overflow-x: auto; scrollbar-width: none; }
   ${E} > .be-sel > .be-sel-row { flex: none; flex-wrap: nowrap; }
+  /* A checkpoint's Ground and Banner rows go under the buttons: all of them show without sliding. */
+  ${E} > .be-sel:has(> .be-cp) { flex-wrap: wrap !important; }
   ${E} > .be-sel .button.be-del { position: sticky; right: 0; }
   .be-touch .editor-ui > .side > .side-panel { border-top: none; border-left: 4px solid var(--surface-color); }}`;
 

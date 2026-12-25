@@ -1,5 +1,24 @@
 [
     {
+        "id": 62,
+        "version": "36.2",
+        "changes": [
+            "Auto deco is new from the ground up: instead of scattered scenery it builds one map around your track, with hills and cliffs, woods, water, villages, landmarks, bridges and gates that belong together. The two old presets are gone",
+            "Auto deco: say what you want in your own words (Tokyo, or: a snowy village by a lake, no bridges). It shows what it understood and what it can't do. Nothing you type is sent anywhere",
+            "Auto deco does holidays when you ask for them: Christmas, New Year, Halloween, Easter, Lunar New Year and more",
+            "Auto deco: pick a scene (Creatures, Town, Old stones or Surprise me), and Precision from Low for slow computers to Ultra high for more detail. The theme follows your map's environment until you pick another",
+            "Auto deco: smooth or blocky ground. With Better Editor blocks off it only uses blocks the main game has",
+            "Auto deco: go back and forward between the versions you made, and keep a village or another part of one while the rest is made again",
+            "Auto deco: the road takes a color that suits the map, and Remove gives its own back (Match road color). The checkpoint banners can match too, but stay yellow unless you turn that on",
+            "Auto deco: on tracks that suit it, one big castle, church or palace stands at the end of the drive",
+            "Checkpoints: pick the ground (Default, Summer, Winter or Desert) and the banner color separately, in the block menu and with Select. The buttons show the real block, and the banner is yellow until you change it. Older tracks look the same as before",
+            "Climbing turns that start flat, end flat or both, with a gentle or medium slope and four sizes, for stock road, plastic, wood, dirt and grass",
+            "Blocks that fit exactly under slopes, banked turns and climbing turns, in the Road category's Blocks tab",
+            "New Sky tab under Scenery: five clouds you can drive through, a hot air balloon and an airship",
+            "Blocks whose faces lie in the same place no longer flicker"
+        ]
+    },
+    {
         "id": 61,
         "version": "36.1",
         "changes": [

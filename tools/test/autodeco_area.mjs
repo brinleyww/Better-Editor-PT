@@ -1,4 +1,4 @@
-// Auto deco in an area, Preset 2: picks an area with two clicks, decorates it twice, a second area in another theme,
+// Auto deco in an area: picks an area with two clicks, decorates it twice, a second area in another theme,
 // Remove in the area and on the whole map, a cancelled pick. node tools/test/autodeco_area.mjs <code file> <screenshot prefix>
 import { openEditor } from './lib.mjs';
 import fs from 'node:fs';
@@ -16,13 +16,13 @@ const ad = (sel, text) => c.evaluate(`(()=>{document.querySelector('.be-ad-panel
 const status = () => c.evaluate(`document.querySelector('.be-ad-status')?.textContent`);
 const click = async (x, y) => { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) { await c.send('Input.dispatchMouseEvent', { type, x, y, button: type == 'mouseMoved' ? 'none' : 'left', buttons: type == 'mousePressed' ? 1 : 0, clickCount: type == 'mouseMoved' ? 0 : 1 }); await c.sleep(120); } };
 const state = () => c.evaluate(`JSON.stringify({panel:!document.querySelector('.be-ad-panel').hidden,hint:!!document.querySelector('.be-ad-hint'),area:document.querySelector('.be-ad-row[hidden]')?null:[...document.querySelectorAll('.be-ad-row')].map(r=>r.firstChild.textContent).join('|'),mesh:!!(self.__beAreaMesh&&self.__beAreaMesh.parent),picking:!!self.__beAreaPicking,on:[...document.querySelectorAll('.be-ad-seg > .button.on')].map(b=>b.textContent)})`);
-const decorate = async () => { await ad('.be-ad-foot > .button', 'Decorate'); await c.sleep(300); await ad('.be-ad-ask .button', 'Decorate anyway'); await c.sleep(200); await c.waitFor(`/^(Added|Auto deco failed|No road)/.test(document.querySelector('.be-ad-status')?.textContent||'')`, 90000); await c.sleep(600); return status(); };
+const decorate = async () => { await ad('.be-ad-foot > .button', 'Decorate'); await c.sleep(300); await ad('.be-ad-ask .button', 'Decorate anyway'); await c.sleep(200); await c.waitFor(`/ parts|failed|No road/.test(document.querySelector('.be-ad-status')?.textContent||'')`, 90000); await c.sleep(600); return status(); };
 const inside = async (before) => c.evaluate(`(()=>{const E=self.TM.autodeco.engine;const had=new Set(${JSON.stringify(before)});let inn=0,outn=0;const m=self.__beAreaMesh;const a={x0:Math.round((m.position.x-m.scale.x/2)/5),x1:Math.round((m.position.x+m.scale.x/2)/5)-1,z0:Math.round((m.position.z-m.scale.z/2)/5),z1:Math.round((m.position.z+m.scale.z/2)/5)-1};self.__beCupEditor.scene().getTrackData().forEachPart((x,y,z,id,rot,axis,color)=>{if(had.has([id,x,y,z,rot,axis,color].join()))return;E.inArea({id,x,y,z,rot,axis},a)?inn++:outn++});return JSON.stringify({a,inn,outn})})()`);
 
 const n0 = await count(), p0 = await parts();
 console.log('track parts', n0);
 await ad('.be-ad-tab > .button', 'Auto deco'); await c.sleep(300);
-await ad('.be-ad-seg > .button', 'Preset 2'); await ad('.be-ad-seg > .button', 'Meadow');
+await ad('.be-ad-seg > .button', 'Town'); await ad('.be-ad-seg > .button', 'Meadow');
 await ad('.be-ad-seg > .button', 'An area'); await c.sleep(500);
 console.log('picking', await state());
 await c.shot(out + 'pick.png');
