@@ -69,6 +69,16 @@
     return out.sort((a, b) => a.d - b.d);
   }
 
+  // Where this screen point aims: the nearest block's surface, else the level at height y. { at, dir, part }, or null.
+  function aim(cx, cy, y) {
+    const h = hitsAt(cx, cy)[0],
+      dir = ray.ray.direction.clone();
+    if (h) return { at: h.at, dir, part: h.p };
+    const o = ray.ray.origin,
+      t = (y - o.y) / dir.y;
+    return t > 0 && Number.isFinite(t) ? { at: o.clone().add(dir.clone().multiplyScalar(t)), dir, part: null } : null;
+  }
+
   // What a click here could select, nearest first: the nearest block, the ones z-fighting with it, and every block that
   // shares the tile the click went into (so a block hidden inside another can be reached too).
   function candidatesAt(cx, cy) {
@@ -664,6 +674,7 @@
     nudge: (d) => sel && move(d),
     toggleSpawn,
     setOn: (v) => setOn(!!v),
+    aim: (x, y, height) => (ed ? aim(x, y, height) : null), // for the GPS triggers (tm_gps_editor.js)
     // Page px of a world point, for tests.
     screen(x, y, z) {
       if (!ed) return null;

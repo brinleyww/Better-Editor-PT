@@ -40,6 +40,8 @@ apply('index.html', [
   // Night lights (tm_lights.js): lamp posts and lit windows glow and light the blocks after dark.
   // tm_zfight.js: no flicker where faces of two parts share a plane.
   ["z-fighting", '<script defer="defer" src="tm_cull.js"></script>', '<script defer="defer" src="tm_cull.js"></script><script defer="defer" src="tm_zfight.js"></script>'],
+  // GPS (tm_gps.js: clips in the track code and playing them in a race; tm_gps_editor.js: making them).
+  ['GPS', '<script defer="defer" src="tm_select.js"></script>', '<script defer="defer" src="tm_select.js"></script><script defer="defer" src="tm_gps.js"></script><script defer="defer" src="tm_gps_editor.js"></script>'],
   ["night lights", "<script defer=\"defer\" src=\"main.bundle.js\"></script>", "<script defer=\"defer\" src=\"tm_lights.js\"></script><script defer=\"defer\" src=\"main.bundle.js\"></script>"],
   ['phones and controllers', '<script defer="defer" src="nsws_bridge.js"></script>', '<script defer="defer" src="nsws_wheel.js"></script><script defer="defer" src="nsws_gamepad.js"></script><script defer="defer" src="nsws_padnav.js"></script><script defer="defer" src="tm_touch.js"></script><script defer="defer" src="tm_pad.js"></script><script defer="defer" src="nsws_bridge.js"></script>'],
 ]);
@@ -561,6 +563,46 @@ apply('main.bundle.js', [
   ["wheel: record its angle", "                (0, l.gn)(this, re, \"f\").recordFrame(n.frames, (0, l.gn)(this, te, \"f\").controls),\n", "                (0, l.gn)(this, re, \"f\").recordFrame(n.frames, (0, l.gn)(this, te, \"f\").controls),\n                null == n.finishFrames &&\n                (0, l.gn)(this, te, \"f\").hasStarted &&\n                (0, l.gn)(this, te, \"f\").frames > n.frames &&\n                (0, l.gn)(this, ie, \"f\") &&\n                window.__nswsGamepad?.recordWheel((0, l.gn)(this, re, \"f\"), n.frames),\n"],
   ["wheel: angles in a recording", "          recordFrame(e, t) {\n            if (e > r.maxFrames)", "          recordWheel(e, deg, full, steering) {\n            const w = (this.nswsWheel ??= { raw: [], used: !1, full });\n            steering && (w.used = !0);\n            (!w.raw.length || e >= w.raw.at(-1)[0] + 20) && w.raw.push([e, Math.round(deg)]);\n          }\n          recordFrame(e, t) {\n            if (e > r.maxFrames)"],
   ["touch: smallest scale", "          return Math.max(0.01, Math.min(1, Math.min(window.innerWidth, 1.4375 * window.innerHeight) / 1150));", "          return Math.max(self.__beUiFloor || 0.01, Math.min(1, Math.min(window.innerWidth, 1.4375 * window.innerHeight) / 1150));"],
+  // tm_gps.js: a track's GPS clips go with it (editor track, TrackData, track code) and play in a race.
+  ['GPS: cleared with the track', '              delete this.__beSpawns,\n', '              delete this.__beSpawns,\n              delete this.__beGps,\n'],
+  ['GPS: editor track to TrackData', 'return (self.TM.setSpawns(e, this.__beSpawns), e);', 'return (self.TM.setSpawns(e, this.__beSpawns), self.TM.gps.set(e, this.__beGps), e);'],
+  ['GPS: TrackData to editor track', '              self.TM.setSpawns(this, e.__beSpawns),\n', '              self.TM.setSpawns(this, e.__beSpawns),\n              self.TM.gps.set(this, e.__beGps),\n'],
+  ['GPS: written behind a save string', 'return (r.push(n, !0), (this.hasExtendedParts() ? self.TM.SAVE_PREFIX : "") + g.l(r.result));', 'return (r.push(n, !0), (this.hasExtendedParts() ? self.TM.SAVE_PREFIX : "") + g.l(self.TM.gps.append(r.result, this)));'],
+  ['GPS: written behind a track code', 'return (f.push(c, !0), (this.hasExtendedParts() ? self.TM.EXPORT_PREFIX : "PolyTrack2") + g.l(f.result));', 'return (f.push(c, !0), (this.hasExtendedParts() ? self.TM.EXPORT_PREFIX : "PolyTrack2") + g.l(self.TM.gps.append(f.result, this)));'],
+  ['GPS: read from a save string', '          static fromSaveString(e) {\n            const tm = self.TM.fromSave(e, tmCtx());', '          static fromSaveString(e) {\n            return self.TM.gps.attach(M.__beFromSave(e), e, g.D);\n          }\n          static __beFromSave(e) {\n            const tm = self.TM.fromSave(e, tmCtx());'],
+  ['GPS: read from a track code', '          static fromExportString(e) {\n            const t = e.replace(/\\s+/g, ""),\n              tm = ', '          static fromExportString(e) {\n            const t = M.__beFromExport(e);\n            return (t && self.TM.gps.attach(t.trackData, e, g.D), t);\n          }\n          static __beFromExport(e) {\n            const t = e.replace(/\\s+/g, ""),\n              tm = '],
+  ['GPS: packs recordings', '        const tmCtx = () => ({', '        self.TM.gps.use(u.Ay);\n        const tmCtx = () => ({'],
+  ['GPS: sees every car state', '            self.TM.hud.state(this, e);\n', '            self.TM.hud.state(this, e);\n            self.TM.gps.state(this, e);\n'],
+  [
+    'GPS: each frame of a race',
+    '            self.TM.hud.focus((0, R.gn)(this, Fa, "f")),\n',
+    `            self.TM.hud.focus((0, R.gn)(this, Fa, "f")),
+            self.TM.gps.frame({
+              car: (0, R.gn)(this, Fa, "f"),
+              view: (0, R.gn)(this, Zr, "f"),
+              data: (0, R.gn)(this, ga, "f"),
+              dt: n,
+              paused: !t,
+              make: () =>
+                new U.A(
+                  null,
+                  (0, R.gn)(this, Qr, "f").getStartTransform(),
+                  null,
+                  null,
+                  (0, R.gn)(this, Zr, "f"),
+                  (0, R.gn)(this, $r, "f"),
+                  (0, R.gn)(this, Jr, "f"),
+                  (0, R.gn)(this, Qr, "f"),
+                  (0, R.gn)(this, ga, "f"),
+                  (0, R.gn)(this, na, "f"),
+                  null,
+                ),
+            }),
+`,
+  ],
+  // Before the restart looks which of the car's cameras is on.
+  ['GPS: a restart goes back first', '        (ps = function () {\n', '        (ps = function () {\n          self.TM.gps.stop();\n'],
+  ['GPS: ends with the race', '            (0, R.gn)(this, Da, "f").dispose(),\n            (0, R.gn)(this, Fa, "f").dispose());', '            (0, R.gn)(this, Da, "f").dispose(),\n            self.TM.gps.close(),\n            (0, R.gn)(this, Fa, "f").dispose());'],
 ]);
 
 apply('112.bundle.js', [
@@ -1201,6 +1243,10 @@ apply('112.bundle.js', [
   // Phones and controllers (tm_touch.js, tm_pad.js).
   ["touch and controller: the editor's hand", "              types: () => (0, i.gn)(this, Jt, \"f\"),\n              // Plain mode (tm_menu.js)", "              types: () => (0, i.gn)(this, Jt, \"f\"),\n              // The editor's hand without a mouse or keyboard: the touch buttons (tm_touch.js) and a controller (tm_pad.js).\n              // Both aim at the middle of the view.\n              hand: {\n                kind: () =>\n                  (0, i.gn)(this, An, \"f\") || (0, i.gn)(this, Mn, \"f\")\n                    ? \"area\"\n                    : null != (0, i.gn)(this, Wn, \"f\")\n                      ? \"paste\"\n                      : null == (0, i.gn)(this, xn, \"f\")\n                        ? \"none\"\n                        : null == (0, i.gn)(this, Gn, \"f\")[(0, i.gn)(this, xn, \"f\")].id\n                          ? \"erase\"\n                          : \"part\",\n                corner: () => null != (0, i.gn)(this, En, \"f\"),\n                use: (on) => {\n                  (0, i.GG)(this, nn, on, \"f\");\n                },\n                tap: () => (0, i.gn)(this, Zt, \"f\").canvas.dispatchEvent(new MouseEvent(\"click\")),\n                erase: (on) => {\n                  (0, i.GG)(this, en, on, \"f\");\n                },\n                eraser: () => ((0, i.gn)(this, Kt, \"m\", Qn).call(this, null), (0, i.gn)(this, Kt, \"m\", $n).call(this, (0, i.gn)(this, Gn, \"f\").findIndex((e) => null == e.id))),\n                cancel: () =>\n                  (0, i.gn)(this, An, \"f\") || (0, i.gn)(this, Mn, \"f\")\n                    ? ((0, i.GG)(this, An, !1, \"f\"), (0, i.GG)(this, Mn, !1, \"f\"), (0, i.GG)(this, En, null, \"f\"), !0)\n                    : null != (0, i.gn)(this, Wn, \"f\")\n                      ? ((0, i.GG)(this, Wn, null, \"f\"), (0, i.gn)(this, Kt, \"m\", Jn).call(this), !0)\n                      : null != (0, i.gn)(this, xn, \"f\") && (self.__beCupEditor.select.hold(), !0),\n                rotate: () => {\n                  ((0, i.GG)(this, ln, self.TM.nextTurn((0, i.gn)(this, ln, \"f\"), !!self.__beRot45 && null == (0, i.gn)(this, Wn, \"f\")), \"f\"),\n                    ((0, i.gn)(this, Ge, \"f\").rotation = (0, i.gn)(this, ln, \"f\")),\n                    (0, i.gn)(this, Kt, \"m\", ni).call(this));\n                },\n                undo: () => (0, i.gn)(this, Kt, \"m\", Kn).call(this),\n                redo: () => (0, i.gn)(this, Kt, \"m\", Fn).call(this),\n                pick: () => (0, i.gn)(this, Kt, \"m\", Rn).call(this),\n                test: () => (0, i.gn)(this, Kt, \"m\", Hn).call(this),\n                height: (d) => {\n                  (0, i.GG)(this, Kt, Math.max(0, (0, i.gn)(this, Kt, \"a\", ti) + d * (self.__beGridFine ? 0.5 : 1)), \"a\", ei);\n                },\n                // Sideways and forwards (-1 to 1), turn and tilt (radians), and how many times as far away.\n                camera: (x, z, turn, tilt, zoom, seconds) => {\n                  const c = (0, i.gn)(this, qe, \"f\"),\n                    o = (0, i.gn)(this, De, \"f\"),\n                    v = new w.Pq0(x, 0, z).applyQuaternion(c.quaternion),\n                    flat = Math.hypot(v.x, v.z);\n                  if (flat > 1e-6) {\n                    const by = (1.6 * o.getDistance() * seconds * Math.min(1, Math.hypot(x, z))) / flat;\n                    (c.position.set(c.position.x + v.x * by, c.position.y, c.position.z + v.z * by),\n                      o.target.set(o.target.x + v.x * by, o.target.y, o.target.z + v.z * by));\n                  }\n                  const d = c.position.clone().sub(o.target),\n                    far = Math.max(o.minDistance, Math.min(o.maxDistance, d.length() * zoom)),\n                    a = Math.atan2(d.z, d.x) + turn,\n                    b = Math.max(0.02, Math.min(Math.PI / 2 - 0.001, Math.asin(d.y / d.length()) + tilt));\n                  (c.position.set(\n                    o.target.x + Math.cos(b) * Math.cos(a) * far,\n                    o.target.y + Math.sin(b) * far,\n                    o.target.z + Math.cos(b) * Math.sin(a) * far,\n                  ),\n                    o.update());\n                },\n              },\n              // Plain mode (tm_menu.js)"],
   ["controller: aim at the middle", "          if ((0, i.gn)(this, ie, \"f\").touchEnabled)\n            t = new w.Pq0(", "          if ((0, i.gn)(this, ie, \"f\").touchEnabled || self.__bePadAim)\n            t = new w.Pq0("],
+  // tm_gps_editor.js: the GPS tab beside Runs.
+  ['GPS: the editing height', '                click: () => (0, i.gn)(this, Ft, "f").playUIClick(),\n                sound:', '                height: () => (0, i.gn)(this, Kt, "a", ti),\n                click: () => (0, i.gn)(this, Ft, "f").playUIClick(),\n                sound:'],
+  ['GPS: opens with the editor', '            self.TM.select?.open(h, w, () => (0, i.gn)(this, bi, "f")?.camera),\n', '            self.TM.select?.open(h, w, () => (0, i.gn)(this, bi, "f")?.camera),\n            self.TM.gpsEditor?.open(h, w, () => (0, i.gn)(this, bi, "f")?.camera),\n'],
+  ['GPS: closes with the editor', 'self.TM.select?.close(), (0, i.gn)(this, bi, "f").dispose()', 'self.TM.select?.close(), self.TM.gpsEditor?.close(), (0, i.gn)(this, bi, "f").dispose()'],
 ]);
 
 // The worker keeps its own copy of the part table and track reader, under different minified names.

@@ -238,7 +238,7 @@
 .part-panel.tm .tm-none { padding: 14px 4px; font-size: 18px; color: var(--text-color); opacity: 0.75; }
 .part-panel.tm .tm-group.off, .part-panel.tm .tm-grid button.off, .part-panel.tm .tm-heading.off { display: none; }
 html.be-plain .editor-ui > .side > .side-panel > .category-panel > button.tm-ext, html.be-plain .editor-ui > .side > .side-panel .part-panel.tm .tm-tabs button.tm-ext,
-html.be-plain .editor-side-toolbar-ui button.be-step, html.be-plain .be-as-tab, html.be-plain .be-as-tray, html.be-plain .be-as, html.be-plain .be-as-banner, html.be-plain .be-ad,
+html.be-plain .editor-side-toolbar-ui button.be-step, html.be-plain .be-as-tab, html.be-plain .be-as-tray, html.be-plain .be-as, html.be-plain .be-as-banner, html.be-plain .be-ad, html.be-plain .be-gps,
 html.be-plain .be-cp-row.banner:not(.set), html.be-plain .be-cp-row.banner button:not(.keep) { display: none !important; }
 .be-cp-row > span { color: var(--text-color); white-space: nowrap; }
 .be-cp-row button:disabled { opacity: 0.35; }

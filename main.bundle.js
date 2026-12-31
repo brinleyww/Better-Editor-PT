@@ -1097,6 +1097,7 @@
             const n = (0, l.gn)(this, te, "f");
             (0, l.GG)(this, te, e, "f");
             self.TM.hud.state(this, e);
+            self.TM.gps.state(this, e);
             const i = 0.001;
             if (t) {
               ((0, l.GG)(this, Ue, null, "f"), (0, l.gn)(this, Ne, "f")?.clear());
@@ -27105,6 +27106,7 @@
           clear() {
             ((this.__beEdits = (this.__beEdits ?? 0) + 1),
               delete this.__beSpawns,
+              delete this.__beGps,
               self.TM.zfight?.clear(this),
               ((0, v.gn)(this, l, "f").length = 0),
               (0, v.gn)(this, c, "f").clear(),
@@ -27430,7 +27432,7 @@
                 t.checkpointOrder,
                 t.startOrder,
               );
-            return (self.TM.setSpawns(e, this.__beSpawns), e);
+            return (self.TM.setSpawns(e, this.__beSpawns), self.TM.gps.set(e, this.__beGps), e);
           }
           loadTrackData(e) {
             return (
@@ -27442,6 +27444,7 @@
                 this.setPart(e, t, n, i, r, a, s, o, l);
               }),
               self.TM.setSpawns(this, e.__beSpawns),
+              self.TM.gps.set(this, e.__beGps),
               !0
             );
           }
@@ -33008,6 +33011,7 @@
             }
             return new Uint8Array(e);
           }));
+        self.TM.gps.use(u.Ay);
         const tmCtx = () => ({
           pako: u.Ay,
           fromBase62: g.D,
@@ -33159,7 +33163,7 @@
             t.push(e, !0);
             const n = g.l(t.result),
               r = new u.Ay.Deflate({ level: 9, windowBits: 15, memLevel: 9 });
-            return (r.push(n, !0), (this.hasExtendedParts() ? self.TM.SAVE_PREFIX : "") + g.l(r.result));
+            return (r.push(n, !0), (this.hasExtendedParts() ? self.TM.SAVE_PREFIX : "") + g.l(self.TM.gps.append(r.result, this)));
           }
           toExportString(e) {
             const t = new TextEncoder().encode(e.name);
@@ -33185,9 +33189,12 @@
             (l.push(s, !1), l.push(o, !0));
             const c = g.l(l.result),
               f = new u.Ay.Deflate({ level: 9, windowBits: 15, memLevel: 9 });
-            return (f.push(c, !0), (this.hasExtendedParts() ? self.TM.EXPORT_PREFIX : "PolyTrack2") + g.l(f.result));
+            return (f.push(c, !0), (this.hasExtendedParts() ? self.TM.EXPORT_PREFIX : "PolyTrack2") + g.l(self.TM.gps.append(f.result, this)));
           }
           static fromSaveString(e) {
+            return self.TM.gps.attach(M.__beFromSave(e), e, g.D);
+          }
+          static __beFromSave(e) {
             const tm = self.TM.fromSave(e, tmCtx());
             if (null != tm) return tm;
             const t = w._(e);
@@ -33204,6 +33211,10 @@
             return null != s ? s : null;
           }
           static fromExportString(e) {
+            const t = M.__beFromExport(e);
+            return (t && self.TM.gps.attach(t.trackData, e, g.D), t);
+          }
+          static __beFromExport(e) {
             const t = e.replace(/\s+/g, ""),
               tm = self.TM.fromExport(t, tmCtx());
             if (null != tm) return tm;
@@ -46113,6 +46124,7 @@
               : ((0, R.gn)(this, jr, "m", ps).call(this), (0, R.gn)(this, jr, "m", ms).call(this)));
         }),
         (ps = function () {
+          self.TM.gps.stop();
           const e = (0, R.gn)(this, Zr, "f").camera == (0, R.gn)(this, Fa, "f").cameraCockpit;
           ((0, R.gn)(this, Fa, "f").dispose(),
             (0, R.GG)(this, Fa, (0, R.gn)(this, jr, "m", gs).call(this, e), "f"));
@@ -47425,6 +47437,7 @@
             e && (0, R.gn)(this, Qr, "f").clear(),
             (0, R.gn)(this, Jr, "f").clearMountains(),
             (0, R.gn)(this, Da, "f").dispose(),
+            self.TM.gps.close(),
             (0, R.gn)(this, Fa, "f").dispose());
           for (const e of (0, R.gn)(this, Oa, "f"))
             (e.car?.dispose(),
@@ -47569,6 +47582,27 @@
               ? (0, R.gn)(this, Sa, "f").update((0, R.gn)(this, Ga, "f"))
               : self.TM.cull.hud() && (0, R.gn)(this, Sa, "f").update((0, R.gn)(this, Fa, "f").getSpeedKmh()),
             self.TM.hud.focus((0, R.gn)(this, Fa, "f")),
+            self.TM.gps.frame({
+              car: (0, R.gn)(this, Fa, "f"),
+              view: (0, R.gn)(this, Zr, "f"),
+              data: (0, R.gn)(this, ga, "f"),
+              dt: n,
+              paused: !t,
+              make: () =>
+                new U.A(
+                  null,
+                  (0, R.gn)(this, Qr, "f").getStartTransform(),
+                  null,
+                  null,
+                  (0, R.gn)(this, Zr, "f"),
+                  (0, R.gn)(this, $r, "f"),
+                  (0, R.gn)(this, Jr, "f"),
+                  (0, R.gn)(this, Qr, "f"),
+                  (0, R.gn)(this, ga, "f"),
+                  (0, R.gn)(this, na, "f"),
+                  null,
+                ),
+            }),
             (self.TM.cull.hud() || (0, R.gn)(this, Fa, "f").hasFinished()) && (0, R.gn)(this, ka, "f").update((0, R.gn)(this, Fa, "f")),
             (0, R.gn)(this, xa, "f").update((0, R.gn)(this, Fa, "f")),
             (0, R.gn)(this, Ua, "f").setResetCheckpointAvailable((0, R.gn)(this, jr, "m", hs).call(this)),

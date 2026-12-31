@@ -1,5 +1,14 @@
 [
     {
+        "id": 66,
+        "version": "36.6",
+        "changes": [
+            "New GPS tab in the editor: click the track to add a trigger that shows players one of your Test runs, like the GPS in Trackmania",
+            "The GPS stops when the run ends, when you respawn, restart, change camera or finish",
+            "A GPS can show just part of a run, use the cockpit camera, play once per run or stop when you leave the trigger"
+        ]
+    },
+    {
         "id": 65,
         "version": "36.5",
         "changes": [

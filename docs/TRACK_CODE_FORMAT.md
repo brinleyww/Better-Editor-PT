@@ -49,6 +49,30 @@ A part with bit 5 set is turned by `rotation` quarter turns and then one eighth 
 
 Part ids 0-189 are stock. New blocks start at 1000. Part ids are permanent: `tools/blocks/ids.json` only ever gets new entries.
 
+## GPS triggers after the track
+
+A track with GPS triggers (`tm_gps.js`) has them behind the outer zlib stream, before the last base62 step, in every kind of code (`PolyTrack2`, `PolyTrackBE1`, `~BE1` and the stock save string). The outer stream ends with its checksum, so a reader that doesn't know the block, PolyTrack itself included, stops there and loads the same track. The block isn't part of the track id. Without a GPS nothing is added.
+
+| Bytes | Meaning |
+|---|---|
+| 1 | 0 |
+| 1 | version, 1 |
+| 1 | number of runs, then each run: length as u32 LE, and the run |
+| 1 | number of clips, then each clip (below) |
+| 4 | length of all of the above, u32 LE |
+| 3 | `GPS` |
+
+A clip:
+
+| Bytes | Meaning |
+|---|---|
+| 1 | which run it shows |
+| varint, varint | the part of the run it shows, from and to, in ms of the run |
+| 1 | camera in bits 0-1 (0 behind the car, 1 cockpit), 4: a respawn ends it, 8: leaving the trigger ends it, 16: once per run |
+| 1 | number of trigger boxes, then each one: x, y, z of its low corner as i16 LE, then its width, height and length as one byte each, all in tiles (5 units) |
+
+A run is a raw deflate stream of the car's recorded positions, thinned to the points a curve through them needs (`pack` and `unpack` in `tm_gps.js`). It is played as recorded and not driven again by the physics, so a later physics change or an edit of the track can't make it crash.
+
 ## Supporting these codes on another site
 
 A site needs these files from the repository root, plus the same patches to its own bundles (`tools/patch.js` lists each one):

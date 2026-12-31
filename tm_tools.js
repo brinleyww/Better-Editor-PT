@@ -42,6 +42,7 @@ self.TM.tools = (() => {
   let carRef = null;
   let picked = null; // the run whose line is drawn (null: the latest)
   let showLine = store.get(LINE_KEY) != '0';
+  let lineOff = false; // the GPS panel is open and draws its own
   let mesh = null;
   let pin = null;
   let ui = null;
@@ -53,7 +54,7 @@ self.TM.tools = (() => {
   function car(obj, s, own) {
     if (!testing || own === false || !s || !s.position || s.finishFrames != null) return;
     if (!current || obj !== carRef || s.frames < current.last) {
-      const r = { id: null, pts: [], last: -Infinity, cp: 0, total: checkpoints, finish: null, max: 0, from: armed?.label ?? null, of: armed?.of ?? null, cps: new Map() };
+      const r = { id: null, pts: [], last: -Infinity, cp: 0, total: checkpoints, finish: null, max: 0, from: armed?.label ?? null, of: armed?.of ?? null, cps: new Map(), rec: self.TM.gps?.recordingOf(obj) ?? null };
       carRef = obj;
       current = r;
       obj.addFinishCallback(() => {
@@ -70,6 +71,7 @@ self.TM.tools = (() => {
 
   // Over the limit the oldest run without a finish goes first, then the oldest finish that isn't the best.
   function list(r) {
+    r.rec ??= self.TM.gps?.recordingOf(carRef) ?? null; // the whole run, for a GPS (tm_gps.js)
     if (r.id != null) return;
     r.id = nextId++;
     runs.push(r);
@@ -130,7 +132,7 @@ self.TM.tools = (() => {
   function drawLine() {
     removeLine();
     const r = shown();
-    if (!ed || testing || !showLine || !r || r.pts.length < 2) return;
+    if (!ed || testing || !showLine || lineOff || !r || r.pts.length < 2) return;
     const T = ed.three,
       P = r.pts,
       top = topOf(r),
@@ -813,6 +815,12 @@ self.TM.tools = (() => {
       ui = null; // the tab and the recovery bar go with the editor's own UI
       ed = null;
       testing = false;
+      self.TM.gps?.recording(false);
+    },
+    hideLine(off) {
+      if (lineOff == off) return;
+      lineOff = off;
+      drawLine();
     },
     // Another track was loaded into the open editor: the runs belong to the one before.
     loaded() {
@@ -827,6 +835,7 @@ self.TM.tools = (() => {
       autosave();
       stopPicking();
       testing = true;
+      self.TM.gps?.recording(true);
       carRef = current = null;
       try {
         checkpoints = trackMesh.getTotalNumberOfCheckpointIndices() ?? 0;
@@ -841,6 +850,7 @@ self.TM.tools = (() => {
     },
     testEnd() {
       testing = false;
+      self.TM.gps?.recording(false);
       unready();
       carRef = current = null;
       runs = runs.filter((r) => r.pts.length > 1);

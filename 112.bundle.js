@@ -3816,6 +3816,7 @@
                 },
                 // One grid step for moving the part: the editor's grid sideways, a whole tile (half on the fine grid) in height.
                 step: (id, up) => (!up && (0, i.gn)(this, dn, "f") ? 4 : self.__beGridFine && self.TM.fineOk(id) ? 0.5 : 1),
+                height: () => (0, i.gn)(this, Kt, "a", ti),
                 click: () => (0, i.gn)(this, Ft, "f").playUIClick(),
                 sound: () => (0, i.gn)(this, Kt, "m", si).call(this),
               },
@@ -4558,6 +4559,7 @@
             h.setCamera((0, i.gn)(this, bi, "f").camera),
             self.TM.tools.open(h, w, () => (0, i.gn)(this, bi, "f")?.camera, (t, e, n) => (0, i.gn)(this, bi, "f")?.beLook(t, e, n)),
             self.TM.select?.open(h, w, () => (0, i.gn)(this, bi, "f")?.camera),
+            self.TM.gpsEditor?.open(h, w, () => (0, i.gn)(this, bi, "f")?.camera),
             (self.__beCupView = (v) => (0, i.gn)(this, bi, "f")?.beView(v)),
             (self.__beCupHand = (h) => (0, i.gn)(this, bi, "f")?.beHand(h)),
             (0, i.gn)(this, bi, "f").setTestCallback(() => {
@@ -4570,7 +4572,7 @@
             }));
         }
         dispose() {
-          (self.TM.tools.close(), self.TM.select?.close(), (0, i.gn)(this, bi, "f").dispose(), (0, i.gn)(this, pi, "f").clear());
+          (self.TM.tools.close(), self.TM.select?.close(), self.TM.gpsEditor?.close(), (0, i.gn)(this, bi, "f").dispose(), (0, i.gn)(this, pi, "f").clear());
         }
         update(t) {
           (ki.ip() || (0, i.gn)(this, bi, "f").update(t),

@@ -349,9 +349,9 @@ ${E}.be-menu > .be-sel, .be-touch:not(.be-fold) .editor-ui > .be-sel, ${E}:has(>
   const cats = (root) => [...root.querySelectorAll('.category-panel > button')];
   const isTool = (b) => b.classList.contains('be-select-tool') || iconOf(b) === 'erase';
   const setMenu = (root, on) => root.classList.toggle('be-menu', on);
-  // The Runs or Auto deco window: its own button in the menu closes it again.
+  // The Runs, GPS or Auto deco window: its own button in the menu closes it again.
   const openTab = (root) =>
-    (root.querySelector('.be-runs-panel:not([hidden])') && root.querySelector('.be-runs-tab > .button')) || (root.querySelector('.be-ad-panel:not([hidden])') && root.querySelector('.be-ad-tab > .button'));
+    root.querySelector('.be-runs-panel:not([hidden])')?.parentElement.querySelector('.be-runs-tab > .button') || (root.querySelector('.be-ad-panel:not([hidden])') && root.querySelector('.be-ad-tab > .button'));
 
   function make(html, title, fn) {
     const b = document.createElement('button');
@@ -594,6 +594,7 @@ ${E}.be-menu > .be-sel, .be-touch:not(.be-fold) .editor-ui > .be-sel, ${E}:has(>
         eat = tapShuts = !1;
         if (!ui || !body.contains('be-touch') || e.target.id !== 'screen') return;
         const tab = openTab(ui.root);
+        if (tab && self.TM.gpsEditor?.state().placing) return; // the tap places a GPS trigger
         if (!ui.root.classList.contains('be-menu') && !tab) return void (tapShuts = !body.contains('be-fold'));
         eat = !0;
         setMenu(ui.root, !1);
