@@ -1180,11 +1180,11 @@ self.TM = (() => {
       cp = s.getUint16(12 + (s.getUint8(11) & 2 ? 3 : 0), true);
     if (cp <= c.floorCp) return;
     c.floorCp = cp;
-    const U = new Uint32Array(heap.buffer),
+    const U = viewsOf(heap).U,
       car = carPointer(U, carId),
       rec = car ? U[(car + 180) >> 2] : 0;
     if (!rec) return;
-    const F = new Float32Array(heap.buffer),
+    const F = viewsOf(heap).F,
       r = rec >> 2,
       q = c.floors.find((q) => Math.abs(q.at[0] - F[r]) + Math.abs(q.at[1] - F[r + 1]) + Math.abs(q.at[2] - F[r + 2]) < 0.05);
     if (!q) return;
@@ -1290,15 +1290,30 @@ self.TM = (() => {
     l.over.set(e, T);
     return T;
   }
+  // overTris of part i of the cell, with each triangle's bounds, OVER.touch wider (B: x from, to, y from, to, z from, to).
+  function overFaces(l, i, cx, cy, cz) {
+    const all = (l.faces ??= []),
+      e = l[i];
+    let f = all[i];
+    if (f && f.e === e) return f;
+    const T = overTris(l, e, cx, cy, cz),
+      B = new Float64Array((T.length / 9) * 6),
+      t = OVER.touch;
+    for (let k = 0, b = 0; k < T.length; k += 9)
+      for (let a = 0; a < 3; a++) {
+        B[b++] = Math.min(T[k + a], T[k + a + 3], T[k + a + 6]) - t;
+        B[b++] = Math.max(T[k + a], T[k + a + 3], T[k + a + 6]) + t;
+      }
+    return (all[i] = { e, T, B });
+  }
   // How far (x, y, z) is from the nearest of the triangles T (9 numbers each), or Infinity past OVER.touch.
   const overPt = [0, 0, 0];
-  function faceGap(T, x, y, z) {
-    const t = OVER.touch;
+  function faceGap(faces, x, y, z) {
+    const { T, B } = faces,
+      t = OVER.touch;
     let best = Infinity;
-    for (let i = 0; i < T.length; i += 9) {
-      if (x < Math.min(T[i], T[i + 3], T[i + 6]) - t || x > Math.max(T[i], T[i + 3], T[i + 6]) + t) continue;
-      if (y < Math.min(T[i + 1], T[i + 4], T[i + 7]) - t || y > Math.max(T[i + 1], T[i + 4], T[i + 7]) + t) continue;
-      if (z < Math.min(T[i + 2], T[i + 5], T[i + 8]) - t || z > Math.max(T[i + 2], T[i + 5], T[i + 8]) + t) continue;
+    for (let i = 0, b = 0; i < T.length; i += 9, b += 6) {
+      if (x < B[b] || x > B[b + 1] || z < B[b + 4] || z > B[b + 5] || y < B[b + 2] || y > B[b + 3]) continue;
       closestOnTri(x, y, z, T, i, overPt);
       const d = Math.hypot(x - overPt[0], y - overPt[1], z - overPt[2]);
       if (d < best) best = d;
@@ -1359,7 +1374,7 @@ self.TM = (() => {
   function zoneList(zones, inside, x, y, z) {
     let G = zoneGrids.get(zones);
     if (!G) {
-      G = { all: zones.map((q, i) => i), always: [], cells: new Map() };
+      G = { all: zones.map((q, i) => i), always: [], cells: new Map(), cx: null, cy: null, cz: null, last: null };
       if (zones.length >= 32)
         zones.forEach((q, i) => {
           const lo = [0, 1, 2].map((a) => Math.floor((q.min[a] - ZONE_PAD) / ZONE_CELL)),
@@ -1376,12 +1391,35 @@ self.TM = (() => {
       zoneGrids.set(zones, G);
     }
     if (zones.length < 32 || !(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z))) return G.all;
-    const cell = G.cells.get(Math.floor(x / ZONE_CELL) + ',' + Math.floor(y / ZONE_CELL) + ',' + Math.floor(z / ZONE_CELL)) || [];
+    const cx = Math.floor(x / ZONE_CELL),
+      cy = Math.floor(y / ZONE_CELL),
+      cz = Math.floor(z / ZONE_CELL);
+    // the car is nearly always in the cell it was in last time
+    if (G.cx !== cx || G.cy !== cy || G.cz !== cz) (G.last = G.cells.get(cx + ',' + cy + ',' + cz) || []), (G.cx = cx), (G.cy = cy), (G.cz = cz);
+    const cell = G.last;
     if (!G.always.length && !inside.size) return cell;
     const set = new Set(cell);
     for (const i of G.always) set.add(i);
     for (const i of inside) set.add(i);
     return set.size == cell.length ? cell : [...set].sort((a, b) => a - b);
+  }
+  // Each zone's bounds (from, to, by axis), ZONE_PAD wider: a car further out is not in it, nor near its water.
+  function zoneReach(zones) {
+    let B = zones.reach;
+    if (!B) {
+      B = zones.reach = new Float64Array(zones.length * 6);
+      zones.forEach((q, i) => {
+        for (let a = 0; a < 3; a++) {
+          B[i * 6 + a * 2] = q.min[a] - ZONE_PAD;
+          B[i * 6 + a * 2 + 1] = Math.max(q.max[a], a == 1 && q.surface != null ? q.surface : -Infinity) + ZONE_PAD;
+        }
+      });
+    }
+    return B;
+  }
+  function zoneFar(B, i, x, y, z) {
+    const b = i * 6;
+    return x < B[b] || x > B[b + 1] || z < B[b + 4] || z > B[b + 5] || y < B[b + 2] || y > B[b + 3];
   }
   function fxTouch(q, x, y, z, qx, qy, qz, qw) {
     const X0 = 1 - 2 * (qy * qy + qz * qz),
@@ -1447,8 +1485,8 @@ self.TM = (() => {
   }
   // The contact points of the car's wheels that are on the ground (bumperTouch).
   function groundPoints(carId, heap) {
-    const U = new Uint32Array(heap.buffer),
-      F = new Float32Array(heap.buffer),
+    const U = viewsOf(heap).U,
+      F = viewsOf(heap).F,
       car = carPointer(U, carId),
       out = [];
     if (!car) return out;
@@ -2084,7 +2122,7 @@ self.TM = (() => {
     step(t, u, inWater, heat, vehicle, dt) {
       const R = inWater ? this.table.water : this.row(u),
         V = VEHICLES[vehicle],
-        ices = !!V && V.ices.includes(u),
+        ices = !!(R.ice || R.freeze) && !!V && V.ices.includes(u),
         hot = 1 + this.HEAT * heat;
       let wet = t.wet,
         ice = t.ice,
@@ -2445,21 +2483,44 @@ self.TM = (() => {
   // Surface under a point: regions inside a part win (each box [lo, hi, u]; a box without u is penalty grass), then the
   // part's own surface. (px, py, pz): the wheel's contact point, where parts overlap (markOverlaps): only the parts whose
   // faces it rests on count, and resting on none of ours where a stock part is too, it is on the stock part.
-  const cellAt = (cells, x, y, z, px, py, pz) => {
+  const cellGaps = []; // how far each part of the cell is, in cellAt
+  // A car's cells never change, and its wheels stay in one for many frames: the last ones looked up.
+  const carCell = (cells, k, at) => {
+    const m = (cells.last ??= { k: new Float64Array(16).fill(NaN), l: [] });
+    if (m.k[at] !== k) (m.k[at] = k), (m.l[at] = cells.get(k) || null);
+    return m.l[at];
+  };
+  // The one surface all parts of a cell have, or null: which of them the wheel is on makes no difference then.
+  const oneGround = (l) => {
+    if (l.one === undefined) {
+      const u = l[0].u;
+      l.one = u != null && l.every((e) => !e.r && e.u === u) ? u : null;
+    }
+    return l.one;
+  };
+  // car: cells are a car's own (fxBegin)
+  const cellAt = (cells, x, y, z, px, py, pz, car = false) => {
     const cx = Math.floor(x / 5),
       cy = Math.floor(y / 5),
       cz = Math.floor(z / 5),
       k = cellKey(cx, cy, cz);
-    let l = cells.get(k);
+    const l = car ? carCell(cells, k, (cx + 3 * cz + 5 * cy) & 15) : cells.get(k);
     if (!l) return null;
-    if (l.over && px != null) {
-      const gaps = l.map((e) => (l.over === PAGE_OVER ? pageGap(e.span, px, py, pz) : faceGap(overTris(l, e, cx, cy, cz), px, py, pz))),
-        near = Math.min(...gaps);
-      if (near < Infinity) l = l.filter((e, i) => gaps[i] <= near + OVER.tie);
-      else if (l.stock) return null;
+    // limit: the parts whose faces are further than this from the contact point don't count (null: all of them do)
+    let limit = null;
+    if (l.over && px != null && (l.stock || l.length > 1)) {
+      const one = car ? oneGround(l) : null;
+      if (one != null && !l.stock) return one;
+      let near = Infinity;
+      for (let i = 0; i < l.length && !(one != null && near < Infinity); i++) near = Math.min(near, (cellGaps[i] = l.over === PAGE_OVER ? pageGap(l[i].span, px, py, pz) : faceGap(overFaces(l, i, cx, cy, cz), px, py, pz)));
+      if (near < Infinity) {
+        if (one != null) return one;
+        limit = near + OVER.tie;
+      } else if (l.stock) return null;
     }
-    for (const e of l) {
-      if (!e.r) continue;
+    for (let i = 0; i < l.length; i++) {
+      const e = l[i];
+      if (!e.r || (limit != null && !(cellGaps[i] <= limit))) continue;
       const { M } = e.r,
         dx = x - e.r.x,
         dy = y - e.r.y,
@@ -2468,9 +2529,15 @@ self.TM = (() => {
         lx = M[0] * dx + M[3] * dy + M[6] * dz,
         ly = M[1] * dx + M[4] * dy + M[7] * dz,
         lz = M[2] * dx + M[5] * dy + M[8] * dz;
-      for (const [a, b, u] of e.r.byCell?.get(k) ?? e.r.boxes) if (lx >= a[0] && lx <= b[0] && ly >= a[1] && ly <= b[1] && lz >= a[2] && lz <= b[2]) return u ?? 2;
+      const boxes = e.r.byCell?.get(k) ?? e.r.boxes;
+      for (let n = 0; n < boxes.length; n++) {
+        const q = boxes[n],
+          a = q[0],
+          b = q[1];
+        if (lx >= a[0] && lx <= b[0] && ly >= a[1] && ly <= b[1] && lz >= a[2] && lz <= b[2]) return q[2] ?? 2;
+      }
     }
-    for (const e of l) if (e.u != null) return e.u;
+    for (let i = 0; i < l.length; i++) if (l[i].u != null && (limit == null || cellGaps[i] <= limit)) return l[i].u;
     return null;
   };
 
@@ -2623,6 +2690,22 @@ self.TM = (() => {
       }
     return best;
   }
+
+  // The physics memory as numbers, made again only when it has moved (it grows into a new buffer).
+  let views = null;
+  function viewsOf(heap) {
+    const b = heap.buffer;
+    return views && views.b === b ? views : (views = { b, U: new Uint32Array(b), I: new Int32Array(b), F: new Float32Array(b) });
+  }
+  // The same properties in the same order on every row of a table: the browser reads them several times faster that way.
+  const alike = (T) => {
+    const all = {};
+    for (const k in T) for (const n in T[k]) all[n] = undefined;
+    for (const k in T) T[k] = { ...all, ...T[k] };
+  };
+  alike(SURFACES);
+  alike(VEHICLES);
+  alike(TYRES.table);
 
   const cars = new Map();
   function fxBegin(carId, zones, cells, active, spawns = [], walls = { tris: [], cells: new Map() }, tops = { tris: [], cells: new Map() }, mags = { tris: [], cells: new Map() }, gates = [], mod = null) {
@@ -2792,8 +2875,8 @@ self.TM = (() => {
   function suspension(c, heap, carId) {
     const V = VEHICLES[c.vehicle];
     if (!V.susp && !c.suspSet) return;
-    const U = new Uint32Array(heap.buffer),
-      F = new Float32Array(heap.buffer),
+    const U = viewsOf(heap).U,
+      F = viewsOf(heap).F,
       car = carPointer(U, carId);
     if (!car) return;
     const wheels = U[(U[(car + 32) >> 2] + 144) >> 2];
@@ -2836,12 +2919,18 @@ self.TM = (() => {
     const c = cars.get(carId);
     if (!c) return null;
     // mod (the physics module, functions) can't be copied at all.
-    const { zones, cells, spawns, floors, walls, tops, gates, mod, ...own } = c;
+    const { zones, cells, spawns, floors, walls, tops, mags, gates, mod, ...own } = c;
     return structuredClone(own);
   }
   function fxLoad(carId, saved) {
     const c = cars.get(carId);
-    if (c && saved) Object.assign(c, structuredClone(saved));
+    if (!c || !saved) return;
+    Object.assign(c, structuredClone(saved));
+    // The names come back as new strings, and the browser throws its compiled fxStep away for every one it meets.
+    for (const n in VEHICLES) {
+      if (c.vehicle === n) c.vehicle = n;
+      if (c.cpVehicle === n) c.cpVehicle = n;
+    }
   }
   // The car state's controls are what the page records a run from, and fxControls changes them (no brake while a
   // neoslide starts, No steer, No engine, No brake, Cruise; a held slow-motion frame repeats the last ones). A replay
@@ -2884,9 +2973,9 @@ self.TM = (() => {
       last = cpLast.get(carId) ?? 0;
     cpLast.set(carId, cp);
     if (cp <= last || flags & 2) return null;
-    const U = new Uint32Array(heap.buffer),
-      I = new Int32Array(heap.buffer),
-      F = new Float32Array(heap.buffer),
+    const U = viewsOf(heap).U,
+      I = viewsOf(heap).I,
+      F = viewsOf(heap).F,
       car = carPointer(U, carId),
       rec = car ? U[(car + 180) >> 2] : 0,
       body = car ? U[(car + 36) >> 2] : 0;
@@ -2908,8 +2997,8 @@ self.TM = (() => {
   // A new car's first frame: put it at sp.pose (else sp.pos / sp.quat) moving at sp.vel (else forward at sp.speed,
   // units/s), with the race time, checkpoints and respawn record of sp. malloc(n): the wasm's.
   function cpSpawn(carId, heap, sp, malloc) {
-    const U = new Uint32Array(heap.buffer),
-      I = new Int32Array(heap.buffer),
+    const U = viewsOf(heap).U,
+      I = viewsOf(heap).I,
       car = carPointer(U, carId),
       body = car ? U[(car + 36) >> 2] : 0;
     if (!body) return false;
@@ -2928,17 +3017,17 @@ self.TM = (() => {
   // Get ready after a spawn: every held frame the car goes back to sp, still and on sp's race time; go: the last one,
   // which lets it go as it was (velocity, spin and Better Editor's record).
   function cpHold(carId, heap, sp, go) {
-    const U = new Uint32Array(heap.buffer),
+    const U = viewsOf(heap).U,
       car = carPointer(U, carId),
       body = car ? U[(car + 36) >> 2] : 0;
     if (!body) return false;
     cpPose(heap, body, sp, go);
-    new Int32Array(heap.buffer)[(car + 172) >> 2] = sp.frames;
+    viewsOf(heap).I[(car + 172) >> 2] = sp.frames;
     if (go && sp.fx) fxLoad(carId, sp.fx);
     return true;
   }
   function cpPose(heap, body, sp, moving) {
-    const F = new Float32Array(heap.buffer);
+    const F = viewsOf(heap).F;
     if (Array.isArray(sp.pose) && sp.pose.length == 16) {
       for (const at of [body + 4, body + 68]) F.set(sp.pose, at >> 2);
       for (let k = 0; k < 3; k++) {
@@ -2971,8 +3060,8 @@ self.TM = (() => {
     if (!c || !c.slow || !c.lastState) return null;
     c.slowTick ^= 1;
     if (!c.slowTick) return null;
-    const I = new Int32Array(heap.buffer),
-      car = carPointer(new Uint32Array(heap.buffer), carId);
+    const I = viewsOf(heap).I,
+      car = carPointer(viewsOf(heap).U, carId);
     if (!car) return null;
     const frames = ++I[(car + 172) >> 2],
       out = c.lastState.slice(0),
@@ -2988,9 +3077,11 @@ self.TM = (() => {
   // Rotates the velocity at F[v] by -turn about the axis u (the car's up), towards the nose when turn has the slip's sign
   // (slip > 0: moving to the left of the nose).
   function turnVelocity(F, v, ux, uy, uz, turn) {
-    const c0 = Math.cos(-turn),
-      s0 = Math.sin(-turn),
-      x = F[v],
+    turnBy(F, v, ux, uy, uz, Math.cos(-turn), Math.sin(-turn));
+  }
+  // The vector at F[v] turned about the unit axis u, by an angle's cosine and sine.
+  function turnBy(F, v, ux, uy, uz, c0, s0) {
+    const x = F[v],
       y = F[v + 1],
       z = F[v + 2],
       k = ux * x + uy * y + uz * z,
@@ -3006,15 +3097,18 @@ self.TM = (() => {
   // spin together, so the tyres see no new slip and push back nothing (no roll, no wobble). Bullet keeps the body's
   // orientation twice, as the basis of its world transform (+4) and of its interpolated one (+68), rows 16 bytes apart.
   function turnCar(F, body, v, av, ux, uy, uz, a) {
-    turnVelocity(F, v, ux, uy, uz, -a);
-    turnBody(F, body, av, ux, uy, uz, a);
+    const c0 = Math.cos(a),
+      s0 = Math.sin(a);
+    turnBy(F, v, ux, uy, uz, c0, s0);
+    turnBodyBy(F, body, av, ux, uy, uz, c0, s0);
   }
   // Turns the car's body (and its spin) by a radians about the unit axis u, leaving the way it goes as it was.
   function turnBody(F, body, av, ux, uy, uz, a) {
-    turnVelocity(F, av, ux, uy, uz, -a);
-    const c0 = Math.cos(a),
-      s0 = Math.sin(a);
-    for (const b of [(body + 4) >> 2, (body + 68) >> 2])
+    turnBodyBy(F, body, av, ux, uy, uz, Math.cos(a), Math.sin(a));
+  }
+  function turnBodyBy(F, body, av, ux, uy, uz, c0, s0) {
+    turnBy(F, av, ux, uy, uz, c0, s0);
+    for (let n = 0, b = (body + 4) >> 2; n < 2; n++, b += 16)
       for (let j = 0; j < 3; j++) {
         // column j of the basis: the car's own axis j in the world
         const x = F[b + j],
@@ -3059,9 +3153,9 @@ self.TM = (() => {
     const s = new DataView(stateBuffer),
       flags = s.getUint8(11);
     if (flags & 2) return heap;
-    let U = new Uint32Array(heap.buffer),
-      I = new Int32Array(heap.buffer),
-      F = new Float32Array(heap.buffer);
+    let U = viewsOf(heap).U,
+      I = viewsOf(heap).I,
+      F = viewsOf(heap).F;
     const car = carPointer(U, carId);
     if (!car) return heap;
     // The track's checkpoint orders, sorted and each once (the engine's own list), and the count passed so far.
@@ -3112,9 +3206,9 @@ self.TM = (() => {
     const rec = c.mod.ccall('malloc', 'number', ['number'], [36]);
     if (!rec) return heap;
     heap = c.mod.HEAPU8;
-    U = new Uint32Array(heap.buffer);
-    I = new Int32Array(heap.buffer);
-    F = new Float32Array(heap.buffer);
+    U = viewsOf(heap).U;
+    I = viewsOf(heap).I;
+    F = viewsOf(heap).F;
     const r = rec >> 2;
     F[r] = hit.x * 5 - 1.35 * sin8(2 * kf) + wide * sin8(2 * k + 4);
     F[r + 1] = hit.y * 5 + 0.35;
@@ -3131,6 +3225,8 @@ self.TM = (() => {
   }
   const WIDE_CHECKPOINTS = ['CheckpointWide', 'PlaneCheckpointWide'];
 
+  const TURN_LEVEL = [3, 8],
+    turnCos = []; // by surface
   function fxStep(carId, heap, stateBuffer) {
     const c = cars.get(carId);
     if (c && c.gates.length) heap = gateStep(c, carId, heap, stateBuffer);
@@ -3188,11 +3284,11 @@ self.TM = (() => {
           bestD = d;
         }
       }
-      const U = new Uint32Array(heap.buffer),
+      const U = viewsOf(heap).U,
         car = best ? carPointer(U, carId) : 0,
         rec = car ? U[(car + 180) >> 2] : 0;
       if (rec) {
-        const F = new Float32Array(heap.buffer),
+        const F = viewsOf(heap).F,
           body = U[(car + 36) >> 2],
           v = (body + 312) >> 2,
           ahead = F[v] * best.dir[0] + F[v + 2] * best.dir[2] >= 0 ? 1 : -1,
@@ -3219,10 +3315,12 @@ self.TM = (() => {
       sqy = s.getFloat32(pos + 16, true),
       sqz = s.getFloat32(pos + 20, true),
       sqw = s.getFloat32(pos + 24, true);
-    const near = zoneList(c.zones, inside, x, y, z);
+    const near = zoneList(c.zones, inside, x, y, z),
+      reach = zoneReach(c.zones);
     for (let k = 0; k < near.length; k++) {
-      const i = near[k],
-        q = c.zones[i],
+      const i = near[k];
+      if (!inside.has(i) && zoneFar(reach, i, x, y, z)) continue;
+      const q = c.zones[i],
         wet = q.type == 'Water' || q.type == 'Shallow',
         // water by the car's middle; every effect from the first touch of the car's hull or wheels (fxTouch)
         hit = wet ? zoneHas(q, x, y, z) : fxTouch(q, x, y, z, sqx, sqy, sqz, sqw);
@@ -3316,8 +3414,8 @@ self.TM = (() => {
     if (c.fragile && c.speed - speed > 12) c.pulseReset = true; // a hard hit sends you back to the last checkpoint
     c.speed = speed;
 
-    const U = new Uint32Array(heap.buffer),
-      F = new Float32Array(heap.buffer),
+    const U = viewsOf(heap).U,
+      F = viewsOf(heap).F,
       car = carPointer(U, carId);
     if (!car) return;
     const body = U[(car + 36) >> 2],
@@ -3429,7 +3527,7 @@ self.TM = (() => {
       }
       contacts++;
       // A little way under the contact point is inside the deck, whichever way the deck faces.
-      const f = cellAt(c.cells, F[g + 4] - F[g] * 0.1, F[g + 5] - F[g + 1] * 0.1, F[g + 6] - F[g + 2] * 0.1, F[g + 4], F[g + 5], F[g + 6]),
+      const f = cellAt(c.cells, F[g + 4] - F[g] * 0.1, F[g + 5] - F[g + 1] * 0.1, F[g + 6] - F[g + 2] * 0.1, F[g + 4], F[g + 5], F[g + 6], true),
         surface = f == null ? null : SURFACES[f];
       if (f != null) on[f]++;
       let grip = surface ? (w < 2 ? surface.gripFront : surface.gripRear) : 1; // wheels 0 and 1 steer
@@ -3765,11 +3863,13 @@ self.TM = (() => {
     const gl = Math.hypot(gx, gy, gz),
       square = gl > 0 ? (upx * gx + upy * gy + upz * gz) / gl : 0;
     for (let u = 0; u < on.length; u++) {
-      const T = SURFACES[u].turn,
-        Lv = SURFACES[u].turnLevel || [3, 8];
-      if (!on[u] || !T || c.bug > 0) continue;
-      const lo = Math.cos((Lv[1] * Math.PI) / 180),
-        hi = Math.cos((Lv[0] * Math.PI) / 180),
+      if (!on[u] || c.bug > 0) continue;
+      const T = SURFACES[u].turn;
+      if (!T) continue;
+      const Lv = SURFACES[u].turnLevel || TURN_LEVEL,
+        ends = (turnCos[u] ??= [Math.cos((Lv[1] * Math.PI) / 180), Math.cos((Lv[0] * Math.PI) / 180)]),
+        lo = ends[0],
+        hi = ends[1],
         level = Math.max(0, Math.min(1, (square - lo) / (hi - lo)));
       if (level == 0) continue;
       const B = TURN_BUILD,
